@@ -27,6 +27,7 @@ builder.Services.AddSingleton<IDbConnectionFactory>(_ => new PostgresConnectionF
 builder.Services.AddScoped<IUsuarioRepository, PostgresUsuarioRepository>();
 builder.Services.AddScoped<ICheckinRepository, PostgresCheckinRepository>();
 builder.Services.AddScoped<IRefreshTokenRepository, PostgresRefreshTokenRepository>();
+builder.Services.AddScoped<IHeartbeatRepository, PostgresHeartbeatRepository>();
 
 // Serviços de autenticação
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
@@ -34,6 +35,9 @@ builder.Services.AddScoped<IAuthApplicationService, AuthApplicationService>();
 
 // Serviços de check-in
 builder.Services.AddScoped<ICheckinCommandService, CheckinCommandService>();
+
+// Serviços de heartbeat
+builder.Services.AddScoped<IHeartbeatCommandService, HeartbeatCommandService>();
 
 // JWT Bearer — lê de env var com fallback para Jwt:Secret na configuração
 var jwtSecret =
