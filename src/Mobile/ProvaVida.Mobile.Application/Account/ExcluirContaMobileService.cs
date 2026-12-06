@@ -15,15 +15,18 @@ public class ExcluirContaMobileService : IExcluirContaMobileService
 {
     private readonly IApiClient _apiClient;
     private readonly ISessionManager _sessionManager;
+    private readonly ITokenRepository _tokenRepository;
     private readonly ILogger<ExcluirContaMobileService> _logger;
 
     public ExcluirContaMobileService(
         IApiClient apiClient,
         ISessionManager sessionManager,
+        ITokenRepository tokenRepository,
         ILogger<ExcluirContaMobileService> logger)
     {
         _apiClient = apiClient;
         _sessionManager = sessionManager;
+        _tokenRepository = tokenRepository;
         _logger = logger;
     }
 
@@ -34,14 +37,26 @@ public class ExcluirContaMobileService : IExcluirContaMobileService
             if (string.IsNullOrWhiteSpace(senhaAnterior))
                 return Result.Fail("Senha é obrigatória para confirmar a exclusão.");
 
+            // Obtém usuário e token atuais
+            var usuarioAtual = await _sessionManager.GetCurrentUserAsync();
+            if (usuarioAtual is null)
+                return Result.Fail("Nenhuma sessão ativa.");
+
+            var tokenAtual = await _tokenRepository.GetByUsuarioIdAsync(usuarioAtual.Id);
+            if (tokenAtual is null)
+                return Result.Fail("Token não encontrado.");
+
             // Computa hash da senha
             var senhaHash = Sha256Helper.ComputeHash(senhaAnterior);
 
             // Cria o request
             var request = new ExcluirContaRequest(senhaHash);
 
-            // Chama a API — DELETE /account
-            await _apiClient.DeleteAsync("account", request);
+            // Chama a API — DELETE /account com access token
+            await _apiClient.DeleteAsync<ExcluirContaRequest>(
+                "account",
+                request,
+                tokenAtual.AccessToken);
 
             // Se chegou aqui, a exclusão foi bem-sucedida na API
             // Agora limpa os dados locais

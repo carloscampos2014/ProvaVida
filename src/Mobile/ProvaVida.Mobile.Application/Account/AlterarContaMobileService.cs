@@ -16,15 +16,18 @@ public class AlterarContaMobileService : IAlterarContaMobileService
 {
     private readonly IApiClient _apiClient;
     private readonly ISessionManager _sessionManager;
+    private readonly ITokenRepository _tokenRepository;
     private readonly ILogger<AlterarContaMobileService> _logger;
 
     public AlterarContaMobileService(
         IApiClient apiClient,
         ISessionManager sessionManager,
+        ITokenRepository tokenRepository,
         ILogger<AlterarContaMobileService> logger)
     {
         _apiClient = apiClient;
         _sessionManager = sessionManager;
+        _tokenRepository = tokenRepository;
         _logger = logger;
     }
 
@@ -42,6 +45,15 @@ public class AlterarContaMobileService : IAlterarContaMobileService
             if (string.IsNullOrWhiteSpace(senhaAnterior))
                 return Result.Fail("Senha anterior é obrigatória.");
 
+            // Obtém usuário e token atuais
+            var usuarioAtual = await _sessionManager.GetCurrentUserAsync();
+            if (usuarioAtual is null)
+                return Result.Fail("Nenhuma sessão ativa.");
+
+            var tokenAtual = await _tokenRepository.GetByUsuarioIdAsync(usuarioAtual.Id);
+            if (tokenAtual is null)
+                return Result.Fail("Token não encontrado.");
+
             // Computa hashes
             var senhaHashAnterior = Sha256Helper.ComputeHash(senhaAnterior);
             var senhaHashNova = string.IsNullOrEmpty(senhaNova) ? null : Sha256Helper.ComputeHash(senhaNova);
@@ -49,8 +61,12 @@ public class AlterarContaMobileService : IAlterarContaMobileService
             // Cria o request
             var request = new AlterarContaRequest(novoNome, novoWhatsapp, senhaHashAnterior, senhaHashNova);
 
-            // Chama a API
-            var response = await _apiClient.PutAsync<AlterarContaRequest, UsuarioDto>("account", request);
+            // Chama a API — PUT /account com access token
+            var response = await _apiClient.PutAsync<AlterarContaRequest, UsuarioDto>(
+                "account",
+                request,
+                tokenAtual.AccessToken);
+
             if (response is null)
             {
                 _logger.LogWarning("API retornou resposta nula na alteração de conta.");
@@ -64,7 +80,7 @@ public class AlterarContaMobileService : IAlterarContaMobileService
                 Nome = response.Nome,
                 Email = response.Email,
                 Whatsapp = response.Whatsapp,
-                SenhaHash = senhaHashAnterior, // Se nova senha, mantém o novo hash
+                SenhaHash = senhaHashAnterior,
                 ContatoEmergenciaNome = response.ContatoEmergenciaNome,
                 ContatoEmergenciaEmail = response.ContatoEmergenciaEmail,
                 ContatoEmergenciaWhatsapp = response.ContatoEmergenciaWhatsapp,
