@@ -14,4 +14,9 @@ public interface IAppNavigation
     /// Navega para a tela de Login, descartando toda a pilha de navegação anterior.
     /// </summary>
     Task NavigateToLoginAsync();
+
+    /// <summary>
+    /// Volta para a página anterior na pilha de navegação.
+    /// </summary>
+    Task GoBackAsync();
 }

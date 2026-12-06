@@ -23,4 +23,14 @@ public partial class PerfilPage : ContentPage
     {
         Shell.Current.FlyoutIsPresented = true;
     }
+
+    private async void OnAlterarPerfilClicked(object? sender, EventArgs e)
+    {
+        await Shell.Current.GoToAsync("alterar-perfil");
+    }
+
+    private async void OnExcluirContaClicked(object? sender, EventArgs e)
+    {
+        await Shell.Current.GoToAsync("excluir-conta");
+    }
 }

@@ -12,4 +12,8 @@ public class MauiAppNavigation : IAppNavigation
     /// <inheritdoc/>
     public Task NavigateToLoginAsync()
         => Shell.Current.GoToAsync("//LoginPage");
+
+    /// <inheritdoc/>
+    public Task GoBackAsync()
+        => Shell.Current.GoToAsync("..");
 }

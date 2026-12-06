@@ -75,6 +75,14 @@ public class SyncService : ISyncService
 
             var response = await _apiClient.GetAsync<SyncPullResponseWrapper>(endpoint, accessToken);
 
+            // Verificar se a resposta indica account-deleted
+            if (response?.Status == "account-deleted")
+            {
+                _logger.LogWarning("Pull: conta deletada no servidor para {UsuarioId}. Limpando SQLite.", usuario.Id);
+                await TratarContaDeletadaAsync();
+                return Result<IEnumerable<Checkin>>.Fail("account-deleted");
+            }
+
             if (response?.Data is null || !response.Data.Any())
             {
                 _logger.LogInformation("Pull: nenhum check-in pendente no servidor para {UsuarioId}.", usuario.Id);
@@ -112,7 +120,7 @@ public class SyncService : ISyncService
         {
             _logger.LogWarning("Pull: conta deletada no servidor para {UsuarioId}. Limpando SQLite.", usuario.Id);
             await TratarContaDeletadaAsync();
-            return Result<IEnumerable<Checkin>>.Fail("404");
+            return Result<IEnumerable<Checkin>>.Fail("account-deleted");
         }
         catch (Exception ex)
         {
@@ -156,7 +164,15 @@ public class SyncService : ISyncService
                     Longitude: checkin.Longitude,
                     IdentificacaoAparelho: checkin.IdentificacaoAparelho);
 
-                await _apiClient.PostAsync<SyncPushRequest, SyncPushResponse>("sync", request, accessToken);
+                var response = await _apiClient.PostAsync<SyncPushRequest, SyncPushResponseWrapper>("sync", request, accessToken);
+
+                // Verificar se a resposta indica account-deleted
+                if (response?.Status == "account-deleted")
+                {
+                    _logger.LogWarning("Push: conta deletada no servidor para {UsuarioId}. Limpando SQLite.", usuario.Id);
+                    await TratarContaDeletadaAsync();
+                    return Result.Fail("account-deleted");
+                }
 
                 // Sucesso: marcar como sincronizado
                 checkin.Sincronizado = true;
@@ -174,7 +190,7 @@ public class SyncService : ISyncService
             {
                 _logger.LogWarning("Push: conta deletada no servidor para {UsuarioId}. Limpando SQLite.", usuario.Id);
                 await TratarContaDeletadaAsync();
-                return Result.Fail("404");
+                return Result.Fail("account-deleted");
             }
             catch (Exception ex)
             {
@@ -195,5 +211,8 @@ public class SyncService : ISyncService
     }
 
     /// <summary>Wrapper para deserialização do response de pull.</summary>
-    private record SyncPullResponseWrapper(IEnumerable<SyncPullResponse> Data);
+    private record SyncPullResponseWrapper(string Status, IEnumerable<SyncPullResponse> Data);
+
+    /// <summary>Wrapper para deserialização do response de push.</summary>
+    private record SyncPushResponseWrapper(string Status);
 }
