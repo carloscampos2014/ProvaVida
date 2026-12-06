@@ -141,4 +141,20 @@ public class PostgresCheckinRepository : DapperRepository<Checkin>, ICheckinRepo
             return Result<IEnumerable<Checkin>>.Fail(ex.Message);
         }
     }
+
+    /// <inheritdoc/>
+    public virtual async Task<Result> DeleteByUsuarioIdAsync(Guid usuarioId)
+    {
+        const string sql = "DELETE FROM checkins WHERE usuario_id = @UsuarioId";
+        try
+        {
+            using var conn = _factory.Create();
+            await conn.ExecuteAsync(sql, new { UsuarioId = usuarioId });
+            return Result.Ok();
+        }
+        catch (Exception ex)
+        {
+            return Result.Fail(ex.Message);
+        }
+    }
 }

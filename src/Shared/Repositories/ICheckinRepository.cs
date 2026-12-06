@@ -16,4 +16,7 @@ public interface ICheckinRepository : IRepository<Checkin>
 
     /// <summary>Busca check-ins não sincronizados (Sincronizado=false). Usado pelo SyncWorker.</summary>
     Task<Result<IEnumerable<Checkin>>> GetPendingSyncAsync();
+
+    /// <summary>Remove todos os check-ins de um usuário. Utilizado na exclusão de conta.</summary>
+    Task<Result> DeleteByUsuarioIdAsync(Guid usuarioId);
 }

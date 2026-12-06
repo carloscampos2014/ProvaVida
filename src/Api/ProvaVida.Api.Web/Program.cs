@@ -33,6 +33,10 @@ builder.Services.AddScoped<IHeartbeatRepository, PostgresHeartbeatRepository>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthApplicationService, AuthApplicationService>();
 
+// Serviços de conta
+builder.Services.AddScoped<IAlterarContaCommandService, AlterarContaCommandService>();
+builder.Services.AddScoped<IExcluirContaCommandService, ExcluirContaCommandService>();
+
 // Serviços de check-in
 builder.Services.AddScoped<ICheckinCommandService, CheckinCommandService>();
 
