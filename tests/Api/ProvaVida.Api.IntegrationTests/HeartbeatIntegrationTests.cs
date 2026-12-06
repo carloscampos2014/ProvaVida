@@ -9,6 +9,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 using ProvaVida.Shared.Dtos;
 using Testcontainers.PostgreSql;
 using Xunit;
@@ -23,7 +24,7 @@ namespace ProvaVida.Api.IntegrationTests;
 [Trait("Category", "Integration")]
 public class HeartbeatIntegrationTests : IAsyncLifetime
 {
-    private string _connectionString = "Host=127.0.0.1;Port=5432;Database=provavida;Username=postgres;Password=postgres";
+    private string _connectionString = Environment.GetEnvironmentVariable("DB_CONNECTION_STRING") ?? "Host=127.0.0.1;Port=5432;Database=provavida;Username=postgres;Password=postgres";
     private WebApplicationFactory<Program> _factory = null!;
 
     /// <summary>Inicializa o contexto de teste usando o PostgreSQL existente.</summary>
@@ -36,7 +37,7 @@ public class HeartbeatIntegrationTests : IAsyncLifetime
         // Verificar se o PostgreSQL está disponível
         try
         {
-            using var conn = new SqlConnection(_connectionString.Replace("Host=", "Server=").Replace("Database=", "Database=").Replace("Username=", "User ID=").Replace("Password=", "Password="));
+            using var conn = new NpgsqlConnection(_connectionString);
             await conn.OpenAsync();
         }
         catch
