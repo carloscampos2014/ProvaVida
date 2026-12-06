@@ -52,6 +52,9 @@
   <Folder Name="/Solution Items/">
     <File Path=".editorconfig" />
     <File Path=".gitignore" />
+    <File Path="config.yaml" />
+    <File Path="GEMINI.md" />
+    <File Path="global.json" />
   </Folder>
   <Folder Name="/src/" />
   <Folder Name="/src/Admin/">
