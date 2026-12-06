@@ -6,6 +6,7 @@ using ProvaVida.Mobile.Application.Services;
 using ProvaVida.Mobile.Infrastructure.Data;
 using ProvaVida.Mobile.Infrastructure.Http;
 using ProvaVida.Mobile.Infrastructure.Repositories;
+using ProvaVida.Mobile.Infrastructure.Workers;
 using ProvaVida.Mobile.App.Navigation;
 using ProvaVida.Mobile.App.Pages;
 using ProvaVida.Mobile.App.Services;
@@ -59,6 +60,7 @@ public static class MauiProgram
         builder.Services.AddTransient<IUsuarioRepository, SqliteUsuarioRepository>();
         builder.Services.AddTransient<ICheckinRepository, SqliteCheckinRepository>();
         builder.Services.AddTransient<ITokenRepository, SqliteTokenRepository>();
+        builder.Services.AddTransient<IHeartbeatRepository, SqliteHeartbeatRepository>();
 
         // ── HTTP / API ────────────────────────────────────────────────────────
 
@@ -100,6 +102,15 @@ public static class MauiProgram
         // Transient: sem estado entre requests (RF-302, RF-303, RF-304)
         builder.Services.AddTransient<ICheckinMobileService, CheckinMobileService>();
 
+        // ── Serviços e Workers da Fase 4 (Sincronismo e Heartbeat) ────────────
+
+        builder.Services.AddTransient<ISyncService, SyncService>();
+        builder.Services.AddTransient<IHeartbeatMobileService, HeartbeatMobileService>();
+
+        // Workers em background (BackgroundService)
+        builder.Services.AddHostedService<SyncWorker>();
+        builder.Services.AddHostedService<HeartbeatWorker>();
+
         // ── ViewModels e Pages ────────────────────────────────────────────────
 
         builder.Services.AddTransient<MainPage>();
@@ -109,6 +120,8 @@ public static class MauiProgram
         builder.Services.AddTransient<CadastroPage>();
         builder.Services.AddTransient<CheckinViewModel>();
         builder.Services.AddTransient<CheckinPage>();
+        builder.Services.AddTransient<PerfilViewModel>();
+        builder.Services.AddTransient<PerfilPage>();
 
         return builder.Build();
     }

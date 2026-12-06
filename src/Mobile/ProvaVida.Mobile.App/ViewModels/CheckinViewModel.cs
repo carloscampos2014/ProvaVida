@@ -3,24 +3,37 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using ProvaVida.Mobile.Application.Auth;
 using ProvaVida.Shared.Entities;
+using ProvaVida.Shared.Repositories;
 
 namespace ProvaVida.Mobile.App.ViewModels;
 
 /// <summary>
-/// ViewModel da tela de Check-in. Coordena a leitura do estado atual do check-in
-/// e o registro de novos check-ins via <see cref="ICheckinMobileService"/>.
+/// ViewModel da tela de Check-in. Coordena a leitura do estado atual do check-in,
+/// a lista de check-ins recentes e o registro de novos check-ins.
 /// </summary>
 public partial class CheckinViewModel : ObservableObject
 {
     private readonly ICheckinMobileService _checkinService;
+    private readonly ICheckinRepository _checkinRepository;
+    private readonly ISessionManager _sessionManager;
     private readonly ILogger<CheckinViewModel> _logger;
 
     /// <summary>Inicializa o ViewModel com as dependências necessárias.</summary>
-    public CheckinViewModel(ICheckinMobileService checkinService, ILogger<CheckinViewModel> logger)
+    public CheckinViewModel(
+        ICheckinMobileService checkinService,
+        ICheckinRepository checkinRepository,
+        ISessionManager sessionManager,
+        ILogger<CheckinViewModel> logger)
     {
         _checkinService = checkinService;
+        _checkinRepository = checkinRepository;
+        _sessionManager = sessionManager;
         _logger = logger;
     }
+
+    /// <summary>Primeiro nome do usuário logado para a saudação.</summary>
+    [ObservableProperty]
+    public partial string NomeUsuario { get; set; } = string.Empty;
 
     /// <summary>Check-in do dia atual, ou null se nenhum registrado.</summary>
     [ObservableProperty]
@@ -31,19 +44,26 @@ public partial class CheckinViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(FazerCheckinCommand))]
     public partial bool IsLoading { get; set; }
 
-    /// <summary>Mensagem de erro exibida abaixo do botão. Vazio = sem mensagem.</summary>
+    /// <summary>Mensagem de erro exibida. Vazio = sem mensagem.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
     public partial string MensagemErro { get; set; } = string.Empty;
 
-    /// <summary>True quando já existe check-in do dia (desabilita o botão de registro).</summary>
+    /// <summary>Indica se há erro visível.</summary>
+    public bool HasError => !string.IsNullOrWhiteSpace(MensagemErro);
+
+    /// <summary>True quando já existe check-in do dia (muda cor do botão para verde).</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(FazerCheckinCommand))]
     public partial bool JaFezCheckin { get; set; }
 
+    /// <summary>Lista de check-ins recentes formatados para exibição (ex: "18/11/2026  14:30").</summary>
+    [ObservableProperty]
+    public partial List<string> CheckInsRecentes { get; set; } = new();
+
     /// <summary>
     /// Registra o check-in do dia: captura localização, salva no SQLite
     /// e sincroniza com a API se houver internet.
-    /// RF-302, RF-303, RF-304: offline-first; permissão de localização obrigatória.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanFazerCheckin))]
     private async Task FazerCheckinAsync()
@@ -57,6 +77,7 @@ public partial class CheckinViewModel : ObservableObject
             {
                 CheckinHoje = resultado.Data;
                 JaFezCheckin = true;
+                await CarregarRecentesAsync();
             }
             else
             {
@@ -81,16 +102,22 @@ public partial class CheckinViewModel : ObservableObject
     private bool CanFazerCheckin() => !IsLoading && !JaFezCheckin;
 
     /// <summary>
-    /// Carrega o estado do check-in do dia a partir do SQLite local.
+    /// Carrega o estado do check-in do dia e histórico recente a partir do SQLite local.
     /// Chamado automaticamente pela <c>CheckinPage</c> no OnAppearing.
     /// </summary>
     [RelayCommand]
-    private async Task CarregarEstadoAsync()
+    public async Task CarregarEstadoAsync()
     {
         MensagemErro = string.Empty;
         IsLoading = true;
         try
         {
+            var usuario = await _sessionManager.GetCurrentUserAsync();
+            if (usuario is not null && !string.IsNullOrWhiteSpace(usuario.Nome))
+            {
+                NomeUsuario = usuario.Nome.Split(' ')[0];
+            }
+
             var resultado = await _checkinService.GetCheckinHojeAsync();
             if (resultado.Success)
             {
@@ -101,6 +128,8 @@ public partial class CheckinViewModel : ObservableObject
             {
                 MensagemErro = resultado.MessageErro;
             }
+
+            await CarregarRecentesAsync();
         }
         catch (Exception ex)
         {
@@ -110,6 +139,27 @@ public partial class CheckinViewModel : ObservableObject
         finally
         {
             IsLoading = false;
+        }
+    }
+
+    private async Task CarregarRecentesAsync()
+    {
+        var usuario = await _sessionManager.GetCurrentUserAsync();
+        if (usuario is null) return;
+
+        var todos = await _checkinRepository.GetByUsuarioIdAsync(usuario.Id);
+        if (todos.Success && todos.Data is not null)
+        {
+            CheckInsRecentes = todos.Data
+                .OrderByDescending(c => c.Data)
+                .ThenByDescending(c => c.CriadoEm)
+                .Take(30)
+                .Select(c =>
+                {
+                    var hora = c.CriadoEm.LocalDateTime;
+                    return $"{c.Data:dd/MM/yyyy}  {hora:HH:mm}";
+                })
+                .ToList();
         }
     }
 }

@@ -1,5 +1,6 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using ProvaVida.Mobile.Application.Auth;
+using ProvaVida.Mobile.Application.Services;
 using ProvaVida.Mobile.Infrastructure.Data;
 
 namespace ProvaVida.Mobile.App;
@@ -12,23 +13,29 @@ public partial class App : Microsoft.Maui.Controls.Application
 {
     private readonly IDatabaseMigrator _migrator;
     private readonly ISessionManager _sessionManager;
+    private readonly ISyncService _syncService;
     private readonly ILogger<App> _logger;
 
     /// <summary>
     /// Inicializa o aplicativo com as dependências necessárias para o fluxo de inicialização.
     /// </summary>
-    public App(IDatabaseMigrator migrator, ISessionManager sessionManager, ILogger<App> logger)
+    public App(
+        IDatabaseMigrator migrator,
+        ISessionManager sessionManager,
+        ISyncService syncService,
+        ILogger<App> logger)
     {
         InitializeComponent();
         _migrator = migrator;
         _sessionManager = sessionManager;
+        _syncService = syncService;
         _logger = logger;
     }
 
     /// <inheritdoc/>
     protected override Window CreateWindow(IActivationState? activationState)
     {
-        return new Window(new AppShell());
+        return new Window(new AppShell(_sessionManager));
     }
 
     /// <inheritdoc/>
@@ -39,8 +46,9 @@ public partial class App : Microsoft.Maui.Controls.Application
     }
 
     /// <summary>
-    /// Fluxo de inicialização: RF-206.
-    /// DbUp → logado? → Check-in; não logado + internet → Login; não logado + sem internet → erro + encerrar.
+    /// Fluxo de inicialização: RF-206 e RF-401.
+    /// DbUp → logado? → disparar sync em background e ir para Check-in;
+    /// não logado + internet → Login; não logado + sem internet → erro + encerrar.
     /// </summary>
     private async Task InicializarAppAsync()
     {
@@ -66,9 +74,26 @@ public partial class App : Microsoft.Maui.Controls.Application
             return;
         }
 
-        // RF-206.3 — usuário logado → navegar para Check-in
+        // RF-206.3 / RF-401 — usuário logado → sincronizar pendentes em background e navegar para Check-in
         if (await _sessionManager.IsLoggedInAsync())
         {
+            // Dispara sync em background sem travar o carregamento da tela
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    if (Connectivity.NetworkAccess == NetworkAccess.Internet)
+                    {
+                        await _syncService.PushAsync();
+                        await _syncService.PullAsync();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Sync inicial ao abrir o app falhou silenciosamente.");
+                }
+            });
+
             await Shell.Current.GoToAsync("//CheckinPage");
             return;
         }

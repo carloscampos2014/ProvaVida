@@ -4,8 +4,7 @@ namespace ProvaVida.Mobile.App.Pages;
 
 /// <summary>
 /// Tela principal de check-in diário do app Prova de Vida.
-/// Exibe o estado do check-in atual e permite registrar novo check-in.
-/// O ViewModel é injetado via DI e definido como <c>BindingContext</c> da página.
+/// Layout e estilo consistentes com a versão de referência em origin/backup-original.
 /// </summary>
 public partial class CheckinPage : ContentPage
 {
@@ -22,12 +21,20 @@ public partial class CheckinPage : ContentPage
 
     /// <summary>
     /// Carrega o estado do check-in sempre que a tela se torna visível.
-    /// Garante que a UI reflita o SQLite local sem necessitar de ação do usuário.
-    /// RF-305.3: exibir dados do check-in existente ao abrir a tela.
     /// </summary>
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        await _viewModel.CarregarEstadoCommand.ExecuteAsync(null);
+        await _viewModel.CarregarEstadoAsync();
+    }
+
+    private void OnHamburgerTapped(object? sender, TappedEventArgs e)
+    {
+        Shell.Current.FlyoutIsPresented = true;
+    }
+
+    private async void OnPerfilTapped(object? sender, TappedEventArgs e)
+    {
+        await Shell.Current.GoToAsync("//PerfilPage");
     }
 }

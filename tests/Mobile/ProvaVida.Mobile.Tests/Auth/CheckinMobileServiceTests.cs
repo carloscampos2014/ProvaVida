@@ -23,6 +23,7 @@ public class CheckinMobileServiceTests
     private readonly Mock<ILocationService> _mockLocation = new();
     private readonly Mock<IConnectivityService> _mockConnectivity = new();
     private readonly Mock<IDeviceInfoService> _mockDeviceInfo = new();
+    private readonly Mock<ITokenManager> _mockTokenManager = new();
     private readonly Mock<IApiClient> _mockApiClient = new();
     private readonly Mock<ILogger<CheckinMobileService>> _mockLogger = new();
 
@@ -32,6 +33,7 @@ public class CheckinMobileServiceTests
         _mockLocation.Object,
         _mockConnectivity.Object,
         _mockDeviceInfo.Object,
+        _mockTokenManager.Object,
         _mockApiClient.Object,
         _mockLogger.Object);
 
@@ -104,6 +106,7 @@ public class CheckinMobileServiceTests
         var usuario = CriarUsuario();
 
         _mockSession.Setup(s => s.GetCurrentUserAsync()).ReturnsAsync(usuario);
+        _mockTokenManager.Setup(t => t.GetAccessTokenAsync()).ReturnsAsync("fake-token");
         _mockDeviceInfo.Setup(d => d.GetIdentificacaoAparelho()).Returns("ModeloX/NomeY");
         _mockConnectivity.Setup(c => c.IsInternetAvailable).Returns(true);
         ConfigurarLocalizacaoOk();
@@ -112,7 +115,7 @@ public class CheckinMobileServiceTests
 
         _mockApiClient
             .Setup(a => a.PostAsync<CheckinRequest, CheckinResponse>(
-                "checkins", It.IsAny<CheckinRequest>(), It.IsAny<CancellationToken>()))
+                "checkins", It.IsAny<CheckinRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new CheckinResponse(
                 Guid.NewGuid(), usuario.Id, DateOnly.FromDateTime(DateTime.Today),
                 -23.5505, -46.6333, "ModeloX/NomeY", Sincronizado: true, DateTimeOffset.UtcNow));
@@ -133,7 +136,7 @@ public class CheckinMobileServiceTests
         // API deve ter sido chamada
         _mockApiClient.Verify(
             a => a.PostAsync<CheckinRequest, CheckinResponse>(
-                "checkins", It.IsAny<CheckinRequest>(), It.IsAny<CancellationToken>()),
+                "checkins", It.IsAny<CheckinRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -146,6 +149,7 @@ public class CheckinMobileServiceTests
         var usuario = CriarUsuario();
 
         _mockSession.Setup(s => s.GetCurrentUserAsync()).ReturnsAsync(usuario);
+        _mockTokenManager.Setup(t => t.GetAccessTokenAsync()).ReturnsAsync("fake-token");
         _mockDeviceInfo.Setup(d => d.GetIdentificacaoAparelho()).Returns("ModeloX/NomeY");
         _mockConnectivity.Setup(c => c.IsInternetAvailable).Returns(false);
         ConfigurarLocalizacaoOk();
@@ -244,6 +248,7 @@ public class CheckinMobileServiceTests
         var usuario = CriarUsuario();
 
         _mockSession.Setup(s => s.GetCurrentUserAsync()).ReturnsAsync(usuario);
+        _mockTokenManager.Setup(t => t.GetAccessTokenAsync()).ReturnsAsync("fake-token");
         _mockDeviceInfo.Setup(d => d.GetIdentificacaoAparelho()).Returns("ModeloX/NomeY");
         _mockConnectivity.Setup(c => c.IsInternetAvailable).Returns(true);
         ConfigurarLocalizacaoOk();
@@ -252,7 +257,7 @@ public class CheckinMobileServiceTests
 
         _mockApiClient
             .Setup(a => a.PostAsync<CheckinRequest, CheckinResponse>(
-                "checkins", It.IsAny<CheckinRequest>(), It.IsAny<CancellationToken>()))
+                "checkins", It.IsAny<CheckinRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Conflict", null, HttpStatusCode.Conflict));
 
         var sut = CriarSut();
@@ -277,6 +282,7 @@ public class CheckinMobileServiceTests
         var usuario = CriarUsuario();
 
         _mockSession.Setup(s => s.GetCurrentUserAsync()).ReturnsAsync(usuario);
+        _mockTokenManager.Setup(t => t.GetAccessTokenAsync()).ReturnsAsync("fake-token");
         _mockDeviceInfo.Setup(d => d.GetIdentificacaoAparelho()).Returns("ModeloX/NomeY");
         _mockConnectivity.Setup(c => c.IsInternetAvailable).Returns(true);
         ConfigurarLocalizacaoOk();
@@ -285,7 +291,7 @@ public class CheckinMobileServiceTests
 
         _mockApiClient
             .Setup(a => a.PostAsync<CheckinRequest, CheckinResponse>(
-                "checkins", It.IsAny<CheckinRequest>(), It.IsAny<CancellationToken>()))
+                "checkins", It.IsAny<CheckinRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Internal Server Error", null, HttpStatusCode.InternalServerError));
 
         var sut = CriarSut();

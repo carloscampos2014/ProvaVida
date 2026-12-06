@@ -20,4 +20,33 @@ public interface IApiClient
         string endpoint,
         TRequest request,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Envia uma requisição POST autenticada com Bearer token para o endpoint informado.
+    /// </summary>
+    /// <typeparam name="TRequest">Tipo do objeto de requisição.</typeparam>
+    /// <typeparam name="TResponse">Tipo do objeto de resposta esperado.</typeparam>
+    /// <param name="endpoint">Caminho relativo do endpoint.</param>
+    /// <param name="request">Objeto a ser enviado no corpo da requisição.</param>
+    /// <param name="accessToken">Bearer token JWT para autenticação.</param>
+    /// <param name="cancellationToken">Token de cancelamento opcional.</param>
+    /// <returns>Objeto desserializado da resposta, ou <c>null</c> se o corpo estiver vazio.</returns>
+    Task<TResponse?> PostAsync<TRequest, TResponse>(
+        string endpoint,
+        TRequest request,
+        string accessToken,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Envia uma requisição GET autenticada para o endpoint informado, desserializando a resposta para <typeparamref name="TResponse"/>.
+    /// </summary>
+    /// <typeparam name="TResponse">Tipo do objeto de resposta esperado.</typeparam>
+    /// <param name="endpoint">Caminho relativo do endpoint com query string (ex.: <c>sync?offsetData=2025-01-01</c>).</param>
+    /// <param name="accessToken">Bearer token JWT para autenticação.</param>
+    /// <param name="cancellationToken">Token de cancelamento opcional.</param>
+    /// <returns>Objeto desserializado da resposta, ou <c>null</c> se o corpo estiver vazio.</returns>
+    Task<TResponse?> GetAsync<TResponse>(
+        string endpoint,
+        string accessToken,
+        CancellationToken cancellationToken = default);
 }

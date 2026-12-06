@@ -12,19 +12,6 @@ namespace ProvaVida.Mobile.Application.Auth;
 /// <summary>
 /// Implementação de <see cref="ICheckinMobileService"/> com estratégia offline-first.
 /// </summary>
-/// <remarks>
-/// <para>
-/// Fluxo de <see cref="RegistrarAsync"/>:
-/// <list type="number">
-///   <item>Captura localização via <see cref="ILocationService"/> — falha se permissão negada.</item>
-///   <item>Obtém usuário da sessão local via <see cref="ISessionManager"/>.</item>
-///   <item>Verifica duplicata no SQLite — retorna existente se já houver check-in hoje.</item>
-///   <item>Monta e salva o <see cref="Checkin"/> no SQLite com <c>Sincronizado=false</c>.</item>
-///   <item>Se tiver internet, envia à API: sucesso → <c>Sincronizado=true</c>;
-///         409 → <c>Sincronizado=true</c>; outros erros → mantém <c>false</c>.</item>
-/// </list>
-/// </para>
-/// </remarks>
 public class CheckinMobileService : ICheckinMobileService
 {
     private readonly ISessionManager _sessionManager;
@@ -32,25 +19,17 @@ public class CheckinMobileService : ICheckinMobileService
     private readonly ILocationService _locationService;
     private readonly IConnectivityService _connectivityService;
     private readonly IDeviceInfoService _deviceInfoService;
+    private readonly ITokenManager _tokenManager;
     private readonly IApiClient _apiClient;
     private readonly ILogger<CheckinMobileService> _logger;
 
-    /// <summary>
-    /// Inicializa o serviço com suas dependências.
-    /// </summary>
-    /// <param name="sessionManager">Gerenciador de sessão local (SQLite).</param>
-    /// <param name="checkinRepository">Repositório de check-ins no SQLite.</param>
-    /// <param name="locationService">Serviço de localização GPS.</param>
-    /// <param name="connectivityService">Serviço de verificação de conectividade.</param>
-    /// <param name="deviceInfoService">Serviço de informações do dispositivo.</param>
-    /// <param name="apiClient">Cliente HTTP para comunicação com a API ProvaVida.</param>
-    /// <param name="logger">Logger para diagnóstico.</param>
     public CheckinMobileService(
         ISessionManager sessionManager,
         ICheckinRepository checkinRepository,
         ILocationService locationService,
         IConnectivityService connectivityService,
         IDeviceInfoService deviceInfoService,
+        ITokenManager tokenManager,
         IApiClient apiClient,
         ILogger<CheckinMobileService> logger)
     {
@@ -59,6 +38,7 @@ public class CheckinMobileService : ICheckinMobileService
         _locationService = locationService;
         _connectivityService = connectivityService;
         _deviceInfoService = deviceInfoService;
+        _tokenManager = tokenManager;
         _apiClient = apiClient;
         _logger = logger;
     }
@@ -73,7 +53,6 @@ public class CheckinMobileService : ICheckinMobileService
         var hoje = DateOnly.FromDateTime(DateTime.Today);
         var resultado = await _checkinRepository.GetByUsuarioIdAndDataAsync(usuario.Id, hoje);
 
-        // Repositório retorna Fail quando não encontrado — isso é OK, significa "sem check-in hoje"
         return resultado.Success
             ? Result<Checkin?>.Ok(resultado.Data)
             : Result<Checkin?>.Ok(null);
@@ -82,7 +61,7 @@ public class CheckinMobileService : ICheckinMobileService
     /// <inheritdoc/>
     public async Task<Result<Checkin>> RegistrarAsync()
     {
-        // 1. Capturar localização — falha se permissão negada ou timeout
+        // 1. Capturar localização
         var localizacaoResult = await _locationService.GetCurrentLocationAsync();
         if (!localizacaoResult.Success)
             return Result<Checkin>.Fail(localizacaoResult.MessageErro);
@@ -92,7 +71,7 @@ public class CheckinMobileService : ICheckinMobileService
         if (usuario is null)
             return Result<Checkin>.Fail("Nenhum usuário logado.");
 
-        // 3. Verificar duplicata no SQLite — retornar existente se já houver check-in hoje
+        // 3. Verificar duplicata no SQLite
         var hoje = DateOnly.FromDateTime(DateTime.Today);
         var checkinExistente = await _checkinRepository.GetByUsuarioIdAndDataAsync(usuario.Id, hoje);
         if (checkinExistente.Success)
@@ -124,18 +103,26 @@ public class CheckinMobileService : ICheckinMobileService
         {
             try
             {
-                var request = new CheckinRequest(
-                    checkin.Data,
-                    checkin.Latitude,
-                    checkin.Longitude,
-                    checkin.IdentificacaoAparelho);
+                var accessToken = await _tokenManager.GetAccessTokenAsync();
+                if (!string.IsNullOrEmpty(accessToken))
+                {
+                    var request = new CheckinRequest(
+                        checkin.Data,
+                        checkin.Latitude,
+                        checkin.Longitude,
+                        checkin.IdentificacaoAparelho);
 
-                await _apiClient.PostAsync<CheckinRequest, CheckinResponse>("checkins", request);
+                    await _apiClient.PostAsync<CheckinRequest, CheckinResponse>("checkins", request, accessToken);
 
-                // Sucesso: marcar como sincronizado no SQLite
-                checkin.Sincronizado = true;
-                await _checkinRepository.UpsertAsync(checkin);
-                _logger.LogInformation("Check-in sincronizado com a API para usuário {UsuarioId}.", usuario.Id);
+                    // Sucesso: marcar como sincronizado no SQLite
+                    checkin.Sincronizado = true;
+                    await _checkinRepository.UpsertAsync(checkin);
+                    _logger.LogInformation("Check-in sincronizado com a API para usuário {UsuarioId}.", usuario.Id);
+                }
+                else
+                {
+                    _logger.LogWarning("Não foi possível obter token para sincronizar check-in de {UsuarioId}.", usuario.Id);
+                }
             }
             catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
             {
@@ -148,7 +135,6 @@ public class CheckinMobileService : ICheckinMobileService
             }
             catch (Exception ex)
             {
-                // Outros erros: manter Sincronizado=false — será sincronizado na próxima oportunidade
                 _logger.LogWarning(
                     ex,
                     "Falha ao sincronizar check-in com a API para usuário {UsuarioId}. Mantendo Sincronizado=false.",
