@@ -37,14 +37,6 @@
                   ContentTemplate="{DataTemplate pages:CadastroPage}"
                   FlyoutItemIsVisible="False"/>
 
-    <ShellContent Route="alterar-perfil"
-                  ContentTemplate="{DataTemplate pages:AlterarPerfilPage}"
-                  FlyoutItemIsVisible="False"/>
-
-    <ShellContent Route="excluir-conta"
-                  ContentTemplate="{DataTemplate pages:ExcluirContaPage}"
-                  FlyoutItemIsVisible="False"/>
-
     <!-- Itens visíveis no flyout (menu lateral) -->
     <FlyoutItem Title="Check-in" Icon="🏠" Route="CheckinPage">
         <ShellContent ContentTemplate="{DataTemplate pages:CheckinPage}"/>

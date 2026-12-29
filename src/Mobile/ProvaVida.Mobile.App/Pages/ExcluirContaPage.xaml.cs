@@ -7,8 +7,9 @@ namespace ProvaVida.Mobile.App.Pages;
 public partial class ExcluirContaPage : ContentPage
 {
     /// <summary>Inicializa a página de exclusão de conta.</summary>
-    public ExcluirContaPage()
+    public ExcluirContaPage(ViewModels.ExcluirContaViewModel vm)
     {
         InitializeComponent();
+        BindingContext = vm;
     }
 }

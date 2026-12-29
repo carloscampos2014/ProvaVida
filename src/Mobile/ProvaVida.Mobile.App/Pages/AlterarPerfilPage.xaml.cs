@@ -7,9 +7,10 @@ namespace ProvaVida.Mobile.App.Pages;
 public partial class AlterarPerfilPage : ContentPage
 {
     /// <summary>Inicializa a página de alteração de perfil.</summary>
-    public AlterarPerfilPage()
+    public AlterarPerfilPage(ViewModels.AlterarPerfilViewModel vm)
     {
         InitializeComponent();
+        BindingContext = vm;
     }
 
     /// <summary>Carrega os dados atuais do usuário ao aparecer a página.</summary>

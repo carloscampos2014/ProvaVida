@@ -10,6 +10,10 @@ public partial class AppShell : Shell
     {
         InitializeComponent();
         _sessionManager = sessionManager;
+
+        // Rotas globais: empilham sobre o Perfil e permitem voltar com ".."
+        Routing.RegisterRoute("alterar-perfil", typeof(Pages.AlterarPerfilPage));
+        Routing.RegisterRoute("excluir-conta", typeof(Pages.ExcluirContaPage));
     }
 
     public async Task AtualizarFlyoutHeaderAsync()
