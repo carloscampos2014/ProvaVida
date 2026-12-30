@@ -16,17 +16,20 @@ public class ExcluirContaMobileService : IExcluirContaMobileService
     private readonly IApiClient _apiClient;
     private readonly ISessionManager _sessionManager;
     private readonly ITokenRepository _tokenRepository;
+    private readonly ITokenManager _tokenManager;
     private readonly ILogger<ExcluirContaMobileService> _logger;
 
     public ExcluirContaMobileService(
         IApiClient apiClient,
         ISessionManager sessionManager,
         ITokenRepository tokenRepository,
+        ITokenManager tokenManager,
         ILogger<ExcluirContaMobileService> logger)
     {
         _apiClient = apiClient;
         _sessionManager = sessionManager;
         _tokenRepository = tokenRepository;
+        _tokenManager = tokenManager;
         _logger = logger;
     }
 
@@ -42,9 +45,11 @@ public class ExcluirContaMobileService : IExcluirContaMobileService
             if (usuarioAtual is null)
                 return Result.Fail("Nenhuma sessão ativa.");
 
-            var tokenAtual = await _tokenRepository.GetByUsuarioIdAsync(usuarioAtual.Id);
-            if (tokenAtual is null)
-                return Result.Fail("Token não encontrado.");
+            // Token via TokenManager: renova silenciosamente se o access token
+            // guardado já venceu (mesmo caminho do check-in).
+            var accessToken = await _tokenManager.GetAccessTokenAsync();
+            if (string.IsNullOrEmpty(accessToken))
+                return Result.Fail("Falha ao excluir. Senha incorreta ou sessão expirada.");
 
             // Computa hash da senha
             var senhaHash = Sha256Helper.ComputeHash(senhaAnterior);
@@ -56,7 +61,7 @@ public class ExcluirContaMobileService : IExcluirContaMobileService
             await _apiClient.DeleteAsync<ExcluirContaRequest>(
                 "account",
                 request,
-                tokenAtual.AccessToken);
+                accessToken);
 
             // Se chegou aqui, a exclusão foi bem-sucedida na API
             // Agora limpa os dados locais

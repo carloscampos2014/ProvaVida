@@ -20,6 +20,7 @@ public class ExcluirContaMobileServiceTests
     private readonly Mock<IApiClient> _apiClientMock;
     private readonly Mock<ISessionManager> _sessionManagerMock;
     private readonly Mock<ITokenRepository> _tokenRepositoryMock;
+    private readonly Mock<ITokenManager> _tokenManagerMock;
     private readonly Mock<ILogger<ExcluirContaMobileService>> _loggerMock;
     private readonly ExcluirContaMobileService _service;
     private readonly Faker _faker;
@@ -29,11 +30,13 @@ public class ExcluirContaMobileServiceTests
         _apiClientMock = new Mock<IApiClient>();
         _sessionManagerMock = new Mock<ISessionManager>();
         _tokenRepositoryMock = new Mock<ITokenRepository>();
+        _tokenManagerMock = new Mock<ITokenManager>();
         _loggerMock = new Mock<ILogger<ExcluirContaMobileService>>();
         _service = new ExcluirContaMobileService(
             _apiClientMock.Object,
             _sessionManagerMock.Object,
             _tokenRepositoryMock.Object,
+            _tokenManagerMock.Object,
             _loggerMock.Object);
         _faker = new Faker("pt_BR");
     }
@@ -62,15 +65,14 @@ public class ExcluirContaMobileServiceTests
             AtualizadoEm = DateTimeOffset.UtcNow
         };
 
-        var token = new TokenLocal { AccessToken = "token_acesso", RefreshToken = "token_refresh", UsuarioId = usuarioId };
-
         _sessionManagerMock
             .Setup(s => s.GetCurrentUserAsync())
             .ReturnsAsync(usuario);
 
-        _tokenRepositoryMock
-            .Setup(r => r.GetByUsuarioIdAsync(usuarioId))
-            .ReturnsAsync(token);
+        // TokenManager devolve o token já renovado (access token guardado vencido)
+        _tokenManagerMock
+            .Setup(m => m.GetAccessTokenAsync())
+            .ReturnsAsync("token_renovado");
 
         _apiClientMock
             .Setup(c => c.DeleteAsync(It.IsAny<string>(), It.IsAny<ExcluirContaRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -91,6 +93,9 @@ public class ExcluirContaMobileServiceTests
         resultado.Success.Should().BeTrue();
         _sessionManagerMock.Verify(s => s.ClearSessionAsync(), Times.Once);
         _tokenRepositoryMock.Verify(r => r.DeleteByUsuarioIdAsync(usuarioId), Times.Once);
+        // O DELETE usa o token renovado pelo TokenManager, não o guardado vencido
+        _apiClientMock.Verify(c => c.DeleteAsync(
+            "account", It.IsAny<ExcluirContaRequest>(), "token_renovado", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // ── Cenário 2: Falha - Senha vazia ────────────────────────────────────
@@ -154,9 +159,9 @@ public class ExcluirContaMobileServiceTests
             .Setup(s => s.GetCurrentUserAsync())
             .ReturnsAsync(usuario);
 
-        _tokenRepositoryMock
-            .Setup(r => r.GetByUsuarioIdAsync(usuarioId))
-            .ReturnsAsync((TokenLocal?)null);
+        _tokenManagerMock
+            .Setup(m => m.GetAccessTokenAsync())
+            .ReturnsAsync(string.Empty);
 
         // Act
         var resultado = await _service.ExecuteAsync(senhaAnterior);
@@ -189,15 +194,14 @@ public class ExcluirContaMobileServiceTests
             AtualizadoEm = DateTimeOffset.UtcNow
         };
 
-        var token = new TokenLocal { AccessToken = "token_acesso", RefreshToken = "token_refresh", UsuarioId = usuarioId };
-
         _sessionManagerMock
             .Setup(s => s.GetCurrentUserAsync())
             .ReturnsAsync(usuario);
 
-        _tokenRepositoryMock
-            .Setup(r => r.GetByUsuarioIdAsync(usuarioId))
-            .ReturnsAsync(token);
+        // TokenManager devolve o token já renovado (access token guardado vencido)
+        _tokenManagerMock
+            .Setup(m => m.GetAccessTokenAsync())
+            .ReturnsAsync("token_renovado");
 
         _apiClientMock
             .Setup(c => c.DeleteAsync(It.IsAny<string>(), It.IsAny<ExcluirContaRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -234,15 +238,14 @@ public class ExcluirContaMobileServiceTests
             AtualizadoEm = DateTimeOffset.UtcNow
         };
 
-        var token = new TokenLocal { AccessToken = "token_acesso", RefreshToken = "token_refresh", UsuarioId = usuarioId };
-
         _sessionManagerMock
             .Setup(s => s.GetCurrentUserAsync())
             .ReturnsAsync(usuario);
 
-        _tokenRepositoryMock
-            .Setup(r => r.GetByUsuarioIdAsync(usuarioId))
-            .ReturnsAsync(token);
+        // TokenManager devolve o token já renovado (access token guardado vencido)
+        _tokenManagerMock
+            .Setup(m => m.GetAccessTokenAsync())
+            .ReturnsAsync("token_renovado");
 
         _apiClientMock
             .Setup(c => c.DeleteAsync(It.IsAny<string>(), It.IsAny<ExcluirContaRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))

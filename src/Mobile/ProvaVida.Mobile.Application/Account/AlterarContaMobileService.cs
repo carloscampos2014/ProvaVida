@@ -16,18 +16,18 @@ public class AlterarContaMobileService : IAlterarContaMobileService
 {
     private readonly IApiClient _apiClient;
     private readonly ISessionManager _sessionManager;
-    private readonly ITokenRepository _tokenRepository;
+    private readonly ITokenManager _tokenManager;
     private readonly ILogger<AlterarContaMobileService> _logger;
 
     public AlterarContaMobileService(
         IApiClient apiClient,
         ISessionManager sessionManager,
-        ITokenRepository tokenRepository,
+        ITokenManager tokenManager,
         ILogger<AlterarContaMobileService> logger)
     {
         _apiClient = apiClient;
         _sessionManager = sessionManager;
-        _tokenRepository = tokenRepository;
+        _tokenManager = tokenManager;
         _logger = logger;
     }
 
@@ -50,9 +50,11 @@ public class AlterarContaMobileService : IAlterarContaMobileService
             if (usuarioAtual is null)
                 return Result.Fail("Nenhuma sessão ativa.");
 
-            var tokenAtual = await _tokenRepository.GetByUsuarioIdAsync(usuarioAtual.Id);
-            if (tokenAtual is null)
-                return Result.Fail("Token não encontrado.");
+            // Token via TokenManager: renova silenciosamente se o access token
+            // guardado já venceu (mesmo caminho do check-in).
+            var accessToken = await _tokenManager.GetAccessTokenAsync();
+            if (string.IsNullOrEmpty(accessToken))
+                return Result.Fail("Sessão expirada. Faça login novamente.");
 
             // Computa hashes
             var senhaHashAnterior = Sha256Helper.ComputeHash(senhaAnterior);
@@ -65,7 +67,7 @@ public class AlterarContaMobileService : IAlterarContaMobileService
             var response = await _apiClient.PutAsync<AlterarContaRequest, UsuarioDto>(
                 "account",
                 request,
-                tokenAtual.AccessToken);
+                accessToken);
 
             if (response is null)
             {

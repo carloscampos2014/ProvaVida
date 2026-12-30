@@ -8,7 +8,6 @@ using ProvaVida.Mobile.Application.Http;
 using ProvaVida.Shared.Common;
 using ProvaVida.Shared.Dtos;
 using ProvaVida.Shared.Entities;
-using ProvaVida.Shared.Repositories;
 
 namespace ProvaVida.Mobile.Tests.Services;
 
@@ -19,7 +18,7 @@ public class AlterarContaMobileServiceTests
 {
     private readonly Mock<IApiClient> _apiClientMock;
     private readonly Mock<ISessionManager> _sessionManagerMock;
-    private readonly Mock<ITokenRepository> _tokenRepositoryMock;
+    private readonly Mock<ITokenManager> _tokenManagerMock;
     private readonly Mock<ILogger<AlterarContaMobileService>> _loggerMock;
     private readonly AlterarContaMobileService _service;
     private readonly Faker _faker;
@@ -28,12 +27,12 @@ public class AlterarContaMobileServiceTests
     {
         _apiClientMock = new Mock<IApiClient>();
         _sessionManagerMock = new Mock<ISessionManager>();
-        _tokenRepositoryMock = new Mock<ITokenRepository>();
+        _tokenManagerMock = new Mock<ITokenManager>();
         _loggerMock = new Mock<ILogger<AlterarContaMobileService>>();
         _service = new AlterarContaMobileService(
             _apiClientMock.Object,
             _sessionManagerMock.Object,
-            _tokenRepositoryMock.Object,
+            _tokenManagerMock.Object,
             _loggerMock.Object);
         _faker = new Faker("pt_BR");
     }
@@ -69,15 +68,14 @@ public class AlterarContaMobileServiceTests
             _faker.Person.FirstName, _faker.Internet.Email(), "11987654322",
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
 
-        var token = new TokenLocal { AccessToken = "token_acesso", RefreshToken = "token_refresh", UsuarioId = usuarioId };
-
         _sessionManagerMock
             .Setup(s => s.GetCurrentUserAsync())
             .ReturnsAsync(usuario);
 
-        _tokenRepositoryMock
-            .Setup(r => r.GetByUsuarioIdAsync(usuarioId))
-            .ReturnsAsync(token);
+        // TokenManager devolve o token já renovado (access token guardado vencido)
+        _tokenManagerMock
+            .Setup(m => m.GetAccessTokenAsync())
+            .ReturnsAsync("token_renovado");
 
         _apiClientMock
             .Setup(c => c.PutAsync<AlterarContaRequest, UsuarioDto>(
@@ -96,6 +94,9 @@ public class AlterarContaMobileServiceTests
         // Assert
         resultado.Success.Should().BeTrue();
         _sessionManagerMock.Verify(s => s.SaveSessionAsync(It.IsAny<Usuario>(), It.IsAny<string>()), Times.Once);
+        // O PUT usa o token renovado pelo TokenManager, não o guardado vencido
+        _apiClientMock.Verify(c => c.PutAsync<AlterarContaRequest, UsuarioDto>(
+            "account", It.IsAny<AlterarContaRequest>(), "token_renovado", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // ── Cenário 2: Falha - Nome vazio ──────────────────────────────────────
@@ -179,15 +180,14 @@ public class AlterarContaMobileServiceTests
             AtualizadoEm = DateTimeOffset.UtcNow
         };
 
-        var token = new TokenLocal { AccessToken = "token_acesso", RefreshToken = "token_refresh", UsuarioId = usuarioId };
-
         _sessionManagerMock
             .Setup(s => s.GetCurrentUserAsync())
             .ReturnsAsync(usuario);
 
-        _tokenRepositoryMock
-            .Setup(r => r.GetByUsuarioIdAsync(usuarioId))
-            .ReturnsAsync(token);
+        // TokenManager devolve o token já renovado (access token guardado vencido)
+        _tokenManagerMock
+            .Setup(m => m.GetAccessTokenAsync())
+            .ReturnsAsync("token_renovado");
 
         _apiClientMock
             .Setup(c => c.PutAsync<AlterarContaRequest, UsuarioDto>(
