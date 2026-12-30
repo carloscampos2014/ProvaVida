@@ -1,5 +1,6 @@
 using ProvaVida.Mobile.Application.Auth;
 using ProvaVida.Mobile.Application.Http;
+using ProvaVida.Mobile.Application.Lembretes;
 using ProvaVida.Mobile.Application.Navigation;
 using ProvaVida.Shared.Common;
 using ProvaVida.Shared.Dtos;
@@ -35,6 +36,7 @@ public class SyncService : ISyncService
     private readonly ITokenManager _tokenManager;
     private readonly IApiClient _apiClient;
     private readonly IAppNavigation _navigation;
+    private readonly ILembreteCheckinService _lembretes;
     private readonly ILogger<SyncService> _logger;
 
     /// <summary>
@@ -46,6 +48,7 @@ public class SyncService : ISyncService
         ITokenManager tokenManager,
         IApiClient apiClient,
         IAppNavigation navigation,
+        ILembreteCheckinService lembretes,
         ILogger<SyncService> logger)
     {
         _sessionManager = sessionManager;
@@ -53,6 +56,7 @@ public class SyncService : ISyncService
         _tokenManager = tokenManager;
         _apiClient = apiClient;
         _navigation = navigation;
+        _lembretes = lembretes;
         _logger = logger;
     }
 
@@ -86,6 +90,11 @@ public class SyncService : ISyncService
             if (response?.Data is null || !response.Data.Any())
             {
                 _logger.LogInformation("Pull: nenhum check-in pendente no servidor para {UsuarioId}.", usuario.Id);
+
+                // Fase 6 (RF-604.2): sync pull concluído recalcula os
+                // lembretes mesmo sem novidade (idempotente, best-effort).
+                await _lembretes.RecalcularAsync(usuario.Id);
+
                 return Result<IEnumerable<Checkin>>.Ok(Enumerable.Empty<Checkin>());
             }
 
@@ -114,6 +123,11 @@ public class SyncService : ISyncService
             }
 
             _logger.LogInformation("Pull: {Count} check-ins recebidos do servidor para {UsuarioId}.", checkinsRecebidos.Count, usuario.Id);
+
+            // Fase 6 (RF-604.2): check-in vindo de outro aparelho recalcula
+            // os lembretes locais. Best-effort.
+            await _lembretes.RecalcularAsync(usuario.Id);
+
             return Result<IEnumerable<Checkin>>.Ok(checkinsRecebidos);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
@@ -207,6 +221,11 @@ public class SyncService : ISyncService
     private async Task TratarContaDeletadaAsync()
     {
         await _sessionManager.ClearSessionAsync();
+
+        // Fase 6 (RF-605.2): conta deletada no servidor cancela os lembretes
+        // e apaga o estado, como na exclusão feita no próprio aparelho.
+        await _lembretes.CancelarAsync(apagarEstado: true);
+
         await _navigation.NavigateToLoginAsync();
     }
 

@@ -5,6 +5,7 @@ using Moq;
 using ProvaVida.Mobile.Application.Account;
 using ProvaVida.Mobile.Application.Auth;
 using ProvaVida.Mobile.Application.Http;
+using ProvaVida.Mobile.Application.Lembretes;
 using ProvaVida.Shared.Common;
 using ProvaVida.Shared.Dtos;
 using ProvaVida.Shared.Entities;
@@ -21,6 +22,7 @@ public class ExcluirContaMobileServiceTests
     private readonly Mock<ISessionManager> _sessionManagerMock;
     private readonly Mock<ITokenRepository> _tokenRepositoryMock;
     private readonly Mock<ITokenManager> _tokenManagerMock;
+    private readonly Mock<ILembreteCheckinService> _lembretesMock;
     private readonly Mock<ILogger<ExcluirContaMobileService>> _loggerMock;
     private readonly ExcluirContaMobileService _service;
     private readonly Faker _faker;
@@ -31,12 +33,14 @@ public class ExcluirContaMobileServiceTests
         _sessionManagerMock = new Mock<ISessionManager>();
         _tokenRepositoryMock = new Mock<ITokenRepository>();
         _tokenManagerMock = new Mock<ITokenManager>();
+        _lembretesMock = new Mock<ILembreteCheckinService>();
         _loggerMock = new Mock<ILogger<ExcluirContaMobileService>>();
         _service = new ExcluirContaMobileService(
             _apiClientMock.Object,
             _sessionManagerMock.Object,
             _tokenRepositoryMock.Object,
             _tokenManagerMock.Object,
+            _lembretesMock.Object,
             _loggerMock.Object);
         _faker = new Faker("pt_BR");
     }
@@ -96,6 +100,8 @@ public class ExcluirContaMobileServiceTests
         // O DELETE usa o token renovado pelo TokenManager, não o guardado vencido
         _apiClientMock.Verify(c => c.DeleteAsync(
             "account", It.IsAny<ExcluirContaRequest>(), "token_renovado", It.IsAny<CancellationToken>()), Times.Once);
+        // Fase 6 (RF-605.2): exclusão cancela os lembretes e apaga o estado
+        _lembretesMock.Verify(l => l.CancelarAsync(true), Times.Once);
     }
 
     // ── Cenário 2: Falha - Senha vazia ────────────────────────────────────

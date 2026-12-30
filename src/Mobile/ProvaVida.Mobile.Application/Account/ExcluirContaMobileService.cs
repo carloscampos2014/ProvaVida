@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.Extensions.Logging;
 using ProvaVida.Mobile.Application.Auth;
 using ProvaVida.Mobile.Application.Http;
+using ProvaVida.Mobile.Application.Lembretes;
 using ProvaVida.Mobile.Application.Utils;
 using ProvaVida.Shared.Common;
 using ProvaVida.Shared.Dtos;
@@ -17,6 +18,7 @@ public class ExcluirContaMobileService : IExcluirContaMobileService
     private readonly ISessionManager _sessionManager;
     private readonly ITokenRepository _tokenRepository;
     private readonly ITokenManager _tokenManager;
+    private readonly ILembreteCheckinService _lembretes;
     private readonly ILogger<ExcluirContaMobileService> _logger;
 
     public ExcluirContaMobileService(
@@ -24,12 +26,14 @@ public class ExcluirContaMobileService : IExcluirContaMobileService
         ISessionManager sessionManager,
         ITokenRepository tokenRepository,
         ITokenManager tokenManager,
+        ILembreteCheckinService lembretes,
         ILogger<ExcluirContaMobileService> logger)
     {
         _apiClient = apiClient;
         _sessionManager = sessionManager;
         _tokenRepository = tokenRepository;
         _tokenManager = tokenManager;
+        _lembretes = lembretes;
         _logger = logger;
     }
 
@@ -67,6 +71,10 @@ public class ExcluirContaMobileService : IExcluirContaMobileService
             // Agora limpa os dados locais
             await _tokenRepository.DeleteByUsuarioIdAsync(usuarioAtual.Id);
             await _sessionManager.ClearSessionAsync();
+
+            // Fase 6 (RF-605.2): exclusão cancela os lembretes e apaga o
+            // estado do agendamento. Best-effort, como o restante da limpeza.
+            await _lembretes.CancelarAsync(apagarEstado: true);
 
             _logger.LogInformation("Conta excluída com sucesso.");
             return Result.Ok();

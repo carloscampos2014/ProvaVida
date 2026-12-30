@@ -2,9 +2,10 @@ namespace ProvaVida.Mobile.Application.Lembretes;
 
 /// <summary>
 /// Regras e orquestração dos lembretes locais de check-in (Fase 6).
-/// Os pontos de chamada nos fluxos (login, abertura, check-in, sync, logoff,
-/// exclusão) entram na task 6.3; aqui ficam o cálculo puro e o recálculo
-/// completo a partir do SQLite + estado salvo.
+/// Pontos de chamada (task 6.3): login e logout no AuthMobileService,
+/// abertura do app no App.OnStart, check-in no CheckinMobileService, sync
+/// pull e conta deletada no SyncService, logoff no LogoffService e exclusão
+/// no ExcluirContaMobileService. Tudo best-effort.
 /// </summary>
 public interface ILembreteCheckinService
 {

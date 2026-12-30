@@ -40,13 +40,13 @@
 
 ## 6.3 — Integração nos fluxos
 
-- [ ] Login/cadastro: agendar; abertura do app logado: recalcular
-- [ ] Check-in salvo (online/offline): atualizar estado e reagendar
-- [ ] Sync pull concluído: recalcular
-- [ ] Logoff: cancelar todos; exclusão de conta: cancelar + apagar estado;
+- [x] Login/cadastro: agendar; abertura do app logado: recalcular
+- [x] Check-in salvo (online/offline): atualizar estado e reagendar
+- [x] Sync pull concluído: recalcular
+- [x] Logoff: cancelar todos; exclusão de conta: cancelar + apagar estado;
       troca de conta sem resíduo
-- [ ] Falhas de agendamento só registram log, nunca bloqueiam o fluxo
-- [ ] Testes do serviço com agendador falso cobrindo cada ponto de chamada
+- [x] Falhas de agendamento só registram log, nunca bloqueiam o fluxo
+- [x] Testes do serviço com agendador falso cobrindo cada ponto de chamada
 - **Aceite:** Build & Test verde com os testes novos ativos
 
 ## 6.4 — Testes finais + roteiro em aparelho real

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using ProvaVida.Mobile.Application.Auth;
+using ProvaVida.Mobile.Application.Lembretes;
 using ProvaVida.Mobile.Application.Services;
 using ProvaVida.Mobile.Infrastructure.Data;
 
@@ -14,6 +15,7 @@ public partial class App : Microsoft.Maui.Controls.Application
     private readonly IDatabaseMigrator _migrator;
     private readonly ISessionManager _sessionManager;
     private readonly ISyncService _syncService;
+    private readonly ILembreteCheckinService _lembretes;
     private readonly ILogger<App> _logger;
 
     /// <summary>
@@ -23,12 +25,14 @@ public partial class App : Microsoft.Maui.Controls.Application
         IDatabaseMigrator migrator,
         ISessionManager sessionManager,
         ISyncService syncService,
+        ILembreteCheckinService lembretes,
         ILogger<App> logger)
     {
         InitializeComponent();
         _migrator = migrator;
         _sessionManager = sessionManager;
         _syncService = syncService;
+        _lembretes = lembretes;
         _logger = logger;
     }
 
@@ -75,8 +79,14 @@ public partial class App : Microsoft.Maui.Controls.Application
         }
 
         // RF-206.3 / RF-401 — usuário logado → sincronizar pendentes em background e navegar para Check-in
-        if (await _sessionManager.IsLoggedInAsync())
+        var usuarioAtual = await _sessionManager.GetCurrentUserAsync();
+        if (usuarioAtual is not null)
         {
+            // Fase 6 (RF-601.2): abrir o app já logado recalcula os lembretes
+            // a partir do último check-in local (idempotente, best-effort).
+            // O sync em background recalcula de novo ao concluir o pull.
+            await _lembretes.RecalcularAsync(usuarioAtual.Id);
+
             // Dispara sync em background sem travar o carregamento da tela
             _ = Task.Run(async () =>
             {
@@ -97,6 +107,10 @@ public partial class App : Microsoft.Maui.Controls.Application
             await Shell.Current.GoToAsync("//CheckinPage");
             return;
         }
+
+        // Fase 6 (RF-601.3): sem usuário logado, nenhum lembrete agendado.
+        // O estado fica salvo para o próximo login (troca de conta sobrescreve).
+        await _lembretes.CancelarAsync(apagarEstado: false);
 
         // RF-206.4 — não logado + internet → navegar para Login
         if (Connectivity.NetworkAccess == NetworkAccess.Internet)

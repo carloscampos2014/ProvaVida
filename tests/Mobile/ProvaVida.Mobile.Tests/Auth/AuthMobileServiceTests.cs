@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using ProvaVida.Mobile.Application.Auth;
 using ProvaVida.Mobile.Application.Http;
+using ProvaVida.Mobile.Application.Lembretes;
 using ProvaVida.Shared.Common;
 using ProvaVida.Shared.Dtos;
 using ProvaVida.Shared.Entities;
@@ -18,12 +19,14 @@ public class AuthMobileServiceTests
     private readonly Mock<IApiClient> _mockApiClient = new();
     private readonly Mock<ISessionManager> _mockSession = new();
     private readonly Mock<ITokenRepository> _mockTokenRepo = new();
+    private readonly Mock<ILembreteCheckinService> _mockLembretes = new();
     private readonly Mock<ILogger<AuthMobileService>> _mockLogger = new();
 
     private AuthMobileService CriarSut() => new(
         _mockApiClient.Object,
         _mockSession.Object,
         _mockTokenRepo.Object,
+        _mockLembretes.Object,
         _mockLogger.Object);
 
     // ── RegisterAsync: sucesso ────────────────────────────────────────────────
@@ -151,6 +154,10 @@ public class AuthMobileServiceTests
                 t.AccessToken == loginResponse.AccessToken &&
                 t.RefreshToken == loginResponse.RefreshToken)),
             Times.Once);
+
+        // Fase 6 (RF-601.1): login agenda os lembretes do usuário
+        _mockLembretes.Verify(
+            l => l.RecalcularAsync(loginResponse.UsuarioId), Times.Once);
     }
 
     [Fact]
@@ -204,6 +211,7 @@ public class AuthMobileServiceTests
             s => s.SaveSessionAsync(It.IsAny<Usuario>(), It.IsAny<string>()),
             Times.Never);
         _mockTokenRepo.Verify(r => r.SaveAsync(It.IsAny<TokenLocal>()), Times.Never);
+        _mockLembretes.Verify(l => l.RecalcularAsync(It.IsAny<Guid>()), Times.Never);
     }
 
     // ── LoginAsync: validação ─────────────────────────────────────────────────
@@ -271,6 +279,9 @@ public class AuthMobileServiceTests
                 It.IsAny<CancellationToken>()),
             Times.Once);
         _mockSession.Verify(s => s.ClearSessionAsync(), Times.Once);
+
+        // Fase 6 (RF-605.1): logout cancela os lembretes mantendo o estado
+        _mockLembretes.Verify(l => l.CancelarAsync(false), Times.Once);
     }
 
     [Fact]
@@ -302,6 +313,7 @@ public class AuthMobileServiceTests
         // Assert — sucesso local mesmo com falha na API
         resultado.Success.Should().BeTrue();
         _mockSession.Verify(s => s.ClearSessionAsync(), Times.Once);
+        _mockLembretes.Verify(l => l.CancelarAsync(false), Times.Once);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────

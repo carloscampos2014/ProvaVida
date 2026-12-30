@@ -76,8 +76,10 @@ public partial class LoginViewModel : ObservableObject
             if (resultado.Success)
             {
                 // RF-606.1 — primeiro login: explicar e pedir a permissão de
-                // notificação dos lembretes (best-effort, não bloqueia).
-                // Agendar os lembretes neste ponto é a task 6.3.
+                // notificação dos lembretes (best-effort, não bloqueia). Os
+                // alarmes já foram agendados no AuthMobileService.LoginAsync
+                // (task 6.3); se a permissão for negada, eles continuam
+                // agendados e passam a exibir se ela for concedida depois.
                 await _permissaoLembretes.SolicitarSeNecessarioAsync();
 
                 // RF-203.4 — dados e tokens já foram persistidos pelo serviço; navegar para Check-in

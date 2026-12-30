@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.Logging;
 using ProvaVida.Mobile.Application.Http;
+using ProvaVida.Mobile.Application.Lembretes;
 using ProvaVida.Mobile.Application.Services;
 using ProvaVida.Shared.Common;
 using ProvaVida.Shared.Dtos;
@@ -21,6 +22,7 @@ public class CheckinMobileService : ICheckinMobileService
     private readonly IDeviceInfoService _deviceInfoService;
     private readonly ITokenManager _tokenManager;
     private readonly IApiClient _apiClient;
+    private readonly ILembreteCheckinService _lembretes;
     private readonly ILogger<CheckinMobileService> _logger;
 
     public CheckinMobileService(
@@ -31,6 +33,7 @@ public class CheckinMobileService : ICheckinMobileService
         IDeviceInfoService deviceInfoService,
         ITokenManager tokenManager,
         IApiClient apiClient,
+        ILembreteCheckinService lembretes,
         ILogger<CheckinMobileService> logger)
     {
         _sessionManager = sessionManager;
@@ -40,6 +43,7 @@ public class CheckinMobileService : ICheckinMobileService
         _deviceInfoService = deviceInfoService;
         _tokenManager = tokenManager;
         _apiClient = apiClient;
+        _lembretes = lembretes;
         _logger = logger;
     }
 
@@ -77,6 +81,11 @@ public class CheckinMobileService : ICheckinMobileService
         if (checkinExistente.Success)
         {
             _logger.LogInformation("Check-in do dia já existe no SQLite para usuário {UsuarioId}.", usuario.Id);
+
+            // Fase 6 (RF-604.1): mesmo já existindo check-in hoje, recalcula
+            // para o estado/alarmes refletirem D = hoje (idempotente).
+            await _lembretes.RecalcularAsync(usuario.Id);
+
             return Result<Checkin>.Ok(checkinExistente.Data!);
         }
 
@@ -147,6 +156,11 @@ public class CheckinMobileService : ICheckinMobileService
                 "Sem internet. Check-in salvo localmente para usuário {UsuarioId}. Sincronizado=false.",
                 usuario.Id);
         }
+
+        // Fase 6 (RF-604.1): check-in salvo localmente (online ou offline)
+        // recalcula os lembretes com D = hoje — nada às 20h de hoje.
+        // Best-effort: falha de lembrete nunca bloqueia o check-in.
+        await _lembretes.RecalcularAsync(usuario.Id);
 
         return Result<Checkin>.Ok(checkin);
     }
