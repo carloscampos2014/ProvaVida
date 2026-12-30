@@ -4,6 +4,7 @@ using ProvaVida.Mobile.Application.Http;
 using ProvaVida.Mobile.Application.Navigation;
 using ProvaVida.Mobile.Application.Services;
 using ProvaVida.Mobile.Application.Account;
+using ProvaVida.Mobile.Application.Lembretes;
 using ProvaVida.Mobile.Infrastructure.Data;
 using ProvaVida.Mobile.Infrastructure.Http;
 using ProvaVida.Mobile.Infrastructure.Repositories;
@@ -117,6 +118,15 @@ public static class MauiProgram
         builder.Services.AddTransient<IAlterarContaMobileService, AlterarContaMobileService>();
         builder.Services.AddTransient<IExcluirContaMobileService, ExcluirContaMobileService>();
         builder.Services.AddTransient<ILogoffService, LogoffService>();
+
+        // ── Lembretes locais de check-in (Fase 6, task 6.1) ──────────────────
+
+        // Relógio injetável das regras; estado em Preferences; agendador no-op
+        // até a task 6.2 registrar a implementação Android (AlarmManager).
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<IEstadoLembretesStore, MauiEstadoLembretesStore>();
+        builder.Services.AddSingleton<IAgendadorLembretes, AgendadorLembretesNoOp>();
+        builder.Services.AddTransient<ILembreteCheckinService, LembreteCheckinService>();
 
         // ── ViewModels e Pages ────────────────────────────────────────────────
 

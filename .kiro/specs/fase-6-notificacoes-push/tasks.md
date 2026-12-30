@@ -11,15 +11,15 @@
 
 ## 6.1 — Regras de elegibilidade + serviço (sem Android)
 
-- [ ] Constantes: horários 20h/21h, título e textos aprovados, num lugar só
-- [ ] `IAgendadorLembretes` + `LembreteAgendado` (tipo + instante) na
+- [x] Constantes: horários 20h/21h, título e textos aprovados, num lugar só
+- [x] `IAgendadorLembretes` + `LembreteAgendado` (tipo + instante) na
       Mobile.Application, com implementação no-op para não-Android
-- [ ] `ILembreteCheckinService`: dado último check-in (ou primeiro login) e
+- [x] `ILembreteCheckinService`: dado último check-in (ou primeiro login) e
       agora, calcula os próximos alarmes conforme as definições do requirements
       (D, lembrete 1 diário até D+2, lembrete 2 único em D+2 21h, silêncio depois)
-- [ ] Estado em `Preferences` (usuário, último check-in, primeiro login, aviso
+- [x] Estado em `Preferences` (usuário, último check-in, primeiro login, aviso
       de permissão) lido/gravado pelo serviço
-- [ ] Testes unitários da matriz de datas/horas com relógio injetado, incluindo
+- [x] Testes unitários da matriz de datas/horas com relógio injetado, incluindo
       nunca fez check-in e idempotência do recálculo
 - **Aceite:** Build & Test verde; nenhum código Android nesta task
 
