@@ -156,6 +156,86 @@ public class SqliteTokenRepositoryIntegrationTests : IAsyncLifetime
         recuperado.RefreshToken.Should().Be("novo.refresh.token");
     }
 
+    [Fact]
+    public async Task SqliteTokenRepository_SaveAsync_DeveManterUmaLinhaPorUsuario()
+    {
+        var usuarioId = Guid.NewGuid();
+        await InserirUsuarioAsync(usuarioId);
+
+        var repo = new SqliteTokenRepository(_factory);
+
+        // Cada login/refresh salva com um Id novo; o segundo Save não pode
+        // acumular uma segunda linha nem deixar o token antigo ser lido.
+        var tokenAntigo = CriarTokenValido(usuarioId);
+        tokenAntigo.AccessToken = "token.antigo.expirado";
+        tokenAntigo.CriadoEm = new DateTime(2026, 12, 29, 10, 0, 0, DateTimeKind.Utc);
+        await repo.SaveAsync(tokenAntigo);
+
+        var tokenNovo = CriarTokenValido(usuarioId);
+        tokenNovo.AccessToken = "token.novo.valido";
+        tokenNovo.CriadoEm = new DateTime(2026, 12, 30, 10, 0, 0, DateTimeKind.Utc);
+        await repo.SaveAsync(tokenNovo);
+
+        var recuperado = await repo.GetByUsuarioIdAsync(usuarioId);
+
+        recuperado.Should().NotBeNull();
+        recuperado!.Id.Should().Be(tokenNovo.Id);
+        recuperado.AccessToken.Should().Be("token.novo.valido");
+
+        using var conn = new SqliteConnection($"Data Source={_dbPath}");
+        var totalLinhas = await conn.QuerySingleAsync<int>(
+            "SELECT COUNT(*) FROM tokens WHERE usuario_id = @UsuarioId",
+            new { UsuarioId = usuarioId.ToString() });
+        totalLinhas.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task SqliteTokenRepository_GetByUsuarioIdAsync_DeveRetornarTokenMaisNovo_QuandoHaLinhasAcumuladas()
+    {
+        var usuarioId = Guid.NewGuid();
+        await InserirUsuarioAsync(usuarioId);
+
+        // Simula instalação antiga com linhas acumuladas, inseridas direto
+        // no banco sem passar pelo SaveAsync.
+        using (var conn = new SqliteConnection($"Data Source={_dbPath}"))
+        {
+            await conn.OpenAsync();
+            await conn.ExecuteAsync(
+                @"INSERT INTO tokens (id, usuario_id, access_token, refresh_token, expires_at, senha_hash, criado_em)
+                  VALUES (@Id, @UsuarioId, @AccessToken, @RefreshToken, @ExpiresAt, @SenhaHash, @CriadoEm)",
+                new[]
+                {
+                    new
+                    {
+                        Id = Guid.NewGuid().ToString(),
+                        UsuarioId = usuarioId.ToString(),
+                        AccessToken = "token.antigo.expirado",
+                        RefreshToken = "refresh.antigo",
+                        ExpiresAt = "2026-12-29T11:00:00.0000000",
+                        SenhaHash = new string('a', 64),
+                        CriadoEm = "2026-12-29T10:00:00.0000000"
+                    },
+                    new
+                    {
+                        Id = Guid.NewGuid().ToString(),
+                        UsuarioId = usuarioId.ToString(),
+                        AccessToken = "token.novo.valido",
+                        RefreshToken = "refresh.novo",
+                        ExpiresAt = "2026-12-30T11:00:00.0000000",
+                        SenhaHash = new string('a', 64),
+                        CriadoEm = "2026-12-30T10:00:00.0000000"
+                    }
+                });
+        }
+
+        var repo = new SqliteTokenRepository(_factory);
+        var recuperado = await repo.GetByUsuarioIdAsync(usuarioId);
+
+        recuperado.Should().NotBeNull();
+        recuperado!.AccessToken.Should().Be("token.novo.valido");
+        recuperado.RefreshToken.Should().Be("refresh.novo");
+    }
+
     // ── DeleteByUsuarioIdAsync ─────────────────────────────────────────────
 
     [Fact]

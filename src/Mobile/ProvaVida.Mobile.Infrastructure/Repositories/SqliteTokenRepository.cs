@@ -10,7 +10,11 @@ namespace ProvaVida.Mobile.Infrastructure.Repositories;
 /// </summary>
 /// <remarks>
 /// As SQLs usam snake_case para corresponder às colunas da tabela <c>tokens</c>.
-/// O upsert utiliza <c>INSERT OR REPLACE</c> para garantir idempotência no SQLite.
+/// Cada usuário tem no máximo uma linha de token: <see cref="SaveAsync"/>
+/// apaga as linhas anteriores do usuário antes de inserir a nova, porque
+/// cada login/refresh gera um <c>id</c> novo e a tabela não tem UNIQUE em
+/// <c>usuario_id</c> — sem isso as linhas acumulam e a leitura pode pegar
+/// um token antigo/expirado.
 /// O campo <c>id</c> e <c>usuario_id</c> são armazenados como TEXT (representação do <see cref="Guid"/>).
 /// Registra <see cref="GuidTypeHandler"/> e <see cref="DateTimeOffsetTypeHandler"/>
 /// para suporte correto de tipos no Dapper com SQLite.
@@ -61,7 +65,18 @@ public class SqliteTokenRepository : DapperRepository<TokenLocal>, ITokenReposit
     public async Task SaveAsync(TokenLocal token)
     {
         using var conn = _factory.Create();
-        await conn.ExecuteAsync(UpsertSql, token);
+        conn.Open();
+        using var transaction = conn.BeginTransaction();
+
+        // Uma linha por usuário: remove tokens anteriores (inclusive os
+        // acumulados por versões antigas) antes de gravar o novo.
+        await conn.ExecuteAsync(
+            "DELETE FROM tokens WHERE usuario_id = @UsuarioId",
+            new { token.UsuarioId },
+            transaction);
+        await conn.ExecuteAsync(UpsertSql, token, transaction);
+
+        transaction.Commit();
     }
 
     /// <inheritdoc/>
@@ -73,6 +88,7 @@ public class SqliteTokenRepository : DapperRepository<TokenLocal>, ITokenReposit
                    senha_hash AS SenhaHash, criado_em AS CriadoEm
             FROM tokens
             WHERE usuario_id = @UsuarioId
+            ORDER BY criado_em DESC, rowid DESC
             LIMIT 1";
 
         using var conn = _factory.Create();
