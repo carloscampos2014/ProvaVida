@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ProvaVida.Api.Application.Commands;
@@ -55,8 +56,7 @@ public class AccountController : ControllerBase
     public async Task<IActionResult> AlterarConta([FromBody] AlterarContaRequest request)
     {
         // Extrai o ID do usuário do JWT
-        var usuarioIdClaim = User.FindFirst("sub")?.Value ?? User.FindFirst("nameid")?.Value;
-        if (!Guid.TryParse(usuarioIdClaim, out var usuarioId))
+        if (!TryObterUsuarioId(User, out var usuarioId))
         {
             _logger.LogWarning("Falha ao extrair usuário ID do JWT.");
             return Unauthorized(new { error = "Sessão inválida." });
@@ -111,8 +111,7 @@ public class AccountController : ControllerBase
     public async Task<IActionResult> ExcluirConta([FromBody] ExcluirContaRequest request)
     {
         // Extrai o ID do usuário do JWT
-        var usuarioIdClaim = User.FindFirst("sub")?.Value ?? User.FindFirst("nameid")?.Value;
-        if (!Guid.TryParse(usuarioIdClaim, out var usuarioId))
+        if (!TryObterUsuarioId(User, out var usuarioId))
         {
             _logger.LogWarning("Falha ao extrair usuário ID do JWT.");
             return Unauthorized(new { error = "Sessão inválida." });
@@ -134,5 +133,22 @@ public class AccountController : ControllerBase
 
         _logger.LogInformation("Conta do usuário {UsuarioId} excluída com sucesso.", usuarioId);
         return NoContent();
+    }
+
+    /// <summary>
+    /// Extrai o ID do usuário das claims do JWT.
+    /// </summary>
+    /// <remarks>
+    /// O <c>JwtTokenService</c> emite <see cref="ClaimTypes.NameIdentifier"/> e,
+    /// com o mapeamento inbound padrão do JwtBearer, é nesse formato que a claim
+    /// chega aqui — procurar só por "sub"/"nameid" retornava 401 com token válido.
+    /// Os nomes curtos ficam como fallback para tokens emitidos sem o mapeamento.
+    /// </remarks>
+    private static bool TryObterUsuarioId(ClaimsPrincipal user, out Guid usuarioId)
+    {
+        var usuarioIdClaim = user.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? user.FindFirst("sub")?.Value
+            ?? user.FindFirst("nameid")?.Value;
+        return Guid.TryParse(usuarioIdClaim, out usuarioId);
     }
 }
