@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:vm="clr-namespace:ProvaVida.Mobile.App.ViewModels"
+    xmlns:controls="clr-namespace:ProvaVida.Mobile.App.Controls"
     x:Class="ProvaVida.Mobile.App.Pages.LoginPage"
     x:DataType="vm:LoginViewModel"
     Shell.NavBarIsVisible="False"
@@ -88,18 +89,16 @@
                 Padding="14,0"
                 Margin="0,0,0,8"
                 HeightRequest="52">
-                <Entry
+                <controls:SenhaEntry
                     Text="{Binding Senha}"
                     Placeholder="Sua senha"
                     PlaceholderColor="{StaticResource TextHint}"
                     TextColor="{StaticResource TextPrimary}"
-                    IsPassword="True"
                     ReturnType="Done"
                     ReturnCommand="{Binding LoginCommand}"
-                    BackgroundColor="Transparent"
                     FontSize="15"
                     IsEnabled="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}"
-                    SemanticProperties.Hint="Campo de senha" />
+                    Hint="Campo de senha" />
             </Border>
 
             <!-- Mensagem de erro -->

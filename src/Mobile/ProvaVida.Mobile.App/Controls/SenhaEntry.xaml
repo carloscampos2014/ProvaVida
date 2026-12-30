@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="ProvaVida.Mobile.App.Controls.SenhaEntry"
+             x:Name="Root">
+    <Grid ColumnDefinitions="*,Auto">
+        <Entry x:Name="CampoSenha"
+               Grid.Column="0"
+               Text="{Binding Source={x:Reference Root}, Path=Text, Mode=TwoWay}"
+               Placeholder="{Binding Source={x:Reference Root}, Path=Placeholder}"
+               PlaceholderColor="{Binding Source={x:Reference Root}, Path=PlaceholderColor}"
+               TextColor="{Binding Source={x:Reference Root}, Path=TextColor}"
+               FontSize="{Binding Source={x:Reference Root}, Path=FontSize}"
+               ReturnType="{Binding Source={x:Reference Root}, Path=ReturnType}"
+               ReturnCommand="{Binding Source={x:Reference Root}, Path=ReturnCommand}"
+               IsPassword="True"
+               BackgroundColor="Transparent"
+               VerticalOptions="Center"
+               SemanticProperties.Hint="{Binding Source={x:Reference Root}, Path=Hint}" />
+        <Button x:Name="BotaoOlho"
+                Grid.Column="1"
+                Text="👁"
+                FontSize="18"
+                WidthRequest="44"
+                HeightRequest="44"
+                Padding="0"
+                BackgroundColor="Transparent"
+                BorderWidth="0"
+                VerticalOptions="Center"
+                Clicked="OnOlhoClicked"
+                SemanticProperties.Description="Mostrar senha" />
+    </Grid>
+</ContentView>
