@@ -33,6 +33,10 @@ builder.Services.AddScoped<IHeartbeatRepository, PostgresHeartbeatRepository>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthApplicationService, AuthApplicationService>();
 
+// Serviços de conta
+builder.Services.AddScoped<IAlterarContaCommandService, AlterarContaCommandService>();
+builder.Services.AddScoped<IExcluirContaCommandService, ExcluirContaCommandService>();
+
 // Serviços de check-in
 builder.Services.AddScoped<ICheckinCommandService, CheckinCommandService>();
 
@@ -87,7 +91,10 @@ app.MapScalarApiReference(options =>
 });
 app.MapOpenApi();
 
-app.UseHttpsRedirection();
+// Em desenvolvimento o app usa HTTP; o redirect para HTTPS descarta o header Authorization (401).
+if (!app.Environment.IsDevelopment())
+    app.UseHttpsRedirection();
+
 app.UseAuthentication();
 app.UseAuthorization();
 

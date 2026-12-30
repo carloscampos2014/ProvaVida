@@ -54,7 +54,7 @@ public class SyncController : ControllerBase
         if (!usuarioExiste.Success || usuarioExiste.Data is null)
         {
             _logger.LogWarning("Sync Pull: usuário {UsuarioId} não encontrado (conta deletada).", usuarioId);
-            return NotFound(new { error = "Usuário não encontrado." });
+            return Ok(new { status = "account-deleted", data = Array.Empty<SyncPullResponse>() });
         }
 
         var checkinsResult = await _checkinRepository.GetByUsuarioIdAsync(usuarioId);
@@ -79,7 +79,7 @@ public class SyncController : ControllerBase
                 c.IdentificacaoAparelho))
             .ToList();
 
-        return Ok(new { data = items });
+        return Ok(new { status = "ok", data = items });
     }
 
     /// <summary>
@@ -102,7 +102,7 @@ public class SyncController : ControllerBase
         if (!usuarioExiste.Success || usuarioExiste.Data is null)
         {
             _logger.LogWarning("Sync Push: usuário {UsuarioId} não encontrado (conta deletada).", usuarioId);
-            return NotFound(new { error = "Usuário não encontrado." });
+            return Ok(new { status = "account-deleted" });
         }
 
         // Verifica se já existe para este dia

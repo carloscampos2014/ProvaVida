@@ -102,6 +102,18 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <!-- Botão Alterar Perfil -->
+                <Button Text="Alterar Perfil" Clicked="OnAlterarPerfilClicked"
+                        BackgroundColor="{StaticResource Primary}"
+                        TextColor="White"
+                        CornerRadius="14" HeightRequest="48" FontSize="15"/>
+
+                <!-- Botão Excluir Conta -->
+                <Button Text="Excluir Conta" Clicked="OnExcluirContaClicked"
+                        BackgroundColor="#D32F2F"
+                        TextColor="White"
+                        CornerRadius="14" HeightRequest="48" FontSize="15"/>
+
                 <!-- Botão Sair da Conta -->
                 <Button Text="Sair da conta" Command="{Binding LogoutCommand}"
                         BackgroundColor="{StaticResource Surface}"

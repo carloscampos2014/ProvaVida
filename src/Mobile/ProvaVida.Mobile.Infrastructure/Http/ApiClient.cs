@@ -80,4 +80,39 @@ public sealed class ApiClient : IApiClient
 
         return await response.Content.ReadFromJsonAsync<TResponse>(_jsonOptions, cancellationToken);
     }
+
+    /// <inheritdoc/>
+    public async Task<TResponse?> PutAsync<TRequest, TResponse>(
+        string endpoint,
+        TRequest request,
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        using var requestMessage = new HttpRequestMessage(HttpMethod.Put, endpoint);
+        requestMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        requestMessage.Content = JsonContent.Create(request, options: _jsonOptions);
+
+        var response = await _httpClient.SendAsync(requestMessage, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        if (response.Content.Headers.ContentLength == 0)
+            return default;
+
+        return await response.Content.ReadFromJsonAsync<TResponse>(_jsonOptions, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public async Task DeleteAsync<TRequest>(
+        string endpoint,
+        TRequest request,
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        using var requestMessage = new HttpRequestMessage(HttpMethod.Delete, endpoint);
+        requestMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        requestMessage.Content = JsonContent.Create(request, options: _jsonOptions);
+
+        var response = await _httpClient.SendAsync(requestMessage, cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
 }

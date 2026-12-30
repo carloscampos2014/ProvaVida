@@ -3,6 +3,7 @@ using ProvaVida.Mobile.Application.Auth;
 using ProvaVida.Mobile.Application.Http;
 using ProvaVida.Mobile.Application.Navigation;
 using ProvaVida.Mobile.Application.Services;
+using ProvaVida.Mobile.Application.Account;
 using ProvaVida.Mobile.Infrastructure.Data;
 using ProvaVida.Mobile.Infrastructure.Http;
 using ProvaVida.Mobile.Infrastructure.Repositories;
@@ -111,6 +112,12 @@ public static class MauiProgram
         builder.Services.AddHostedService<SyncWorker>();
         builder.Services.AddHostedService<HeartbeatWorker>();
 
+        // ── Serviços da Fase 5 (Gestão de Conta) ──────────────────────────────
+
+        builder.Services.AddTransient<IAlterarContaMobileService, AlterarContaMobileService>();
+        builder.Services.AddTransient<IExcluirContaMobileService, ExcluirContaMobileService>();
+        builder.Services.AddTransient<ILogoffService, LogoffService>();
+
         // ── ViewModels e Pages ────────────────────────────────────────────────
 
         builder.Services.AddTransient<MainPage>();
@@ -122,6 +129,10 @@ public static class MauiProgram
         builder.Services.AddTransient<CheckinPage>();
         builder.Services.AddTransient<PerfilViewModel>();
         builder.Services.AddTransient<PerfilPage>();
+        builder.Services.AddTransient<AlterarPerfilViewModel>();
+        builder.Services.AddTransient<AlterarPerfilPage>();
+        builder.Services.AddTransient<ExcluirContaViewModel>();
+        builder.Services.AddTransient<ExcluirContaPage>();
 
         return builder.Build();
     }
