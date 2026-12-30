@@ -91,7 +91,10 @@ app.MapScalarApiReference(options =>
 });
 app.MapOpenApi();
 
-app.UseHttpsRedirection();
+// Em desenvolvimento o app usa HTTP; o redirect para HTTPS descarta o header Authorization (401).
+if (!app.Environment.IsDevelopment())
+    app.UseHttpsRedirection();
+
 app.UseAuthentication();
 app.UseAuthorization();
 
