@@ -1,230 +1,169 @@
 # Requirements Document
 
-> **Status: RASCUNHO para revisão (2026-12-30).** Nenhuma implementação começa antes da
-> aprovação deste spec (regra do `docs/Cronograma.md`). Itens marcados
-> **DECISÃO PENDENTE** precisam da escolha do Carlos; cada um traz opções e uma
-> recomendação fundamentada. O restante propõe o padrão mais simples coerente com a
-> arquitetura existente (`docs/Arquitetura.md`).
+> **Status: REVISADO com as decisões do Carlos (2026-12-30).** Nenhuma
+> implementação começa antes da aprovação deste spec (regra do
+> `docs/Cronograma.md`).
+>
+> **Correção de rumo registrada:** a primeira versão deste spec (commit
+> `c52341f`) desenhava push do servidor via FCM, com device token, endpoint
+> novo, migration e workers na API. Em 2026-12-30 Carlos descartou esse desenho
+> — *"Esses alarmes deveriam ser acionados pelo próprio app mobile"* — e
+> confirmou: **lembrete local agendado no aparelho, sem worker no servidor**.
+> FCM, device token, endpoint, migration e workers na API estão fora da Fase 6.
+> A pasta mantém o nome `fase-6-notificacoes-push` (nome da fase no cronograma)
+> para não orfanar o histórico; o conteúdo é de lembretes locais.
 
 ## Introduction
 
-A Fase 6 implementa notificações push do servidor para o celular do usuário
-(cronograma 6.1–6.5): integração com o provedor de push, registro do device token
-pelo app, worker das 20h para quem não fez check-in no dia
-(`NotificacaoPushUsuarioWorker`) e worker das 21h do segundo dia sem check-in
-(`NotificacaoPushEmergenciaWorker`), com testes da elegibilidade.
+A Fase 6 implementa **lembretes locais** no app Android: o próprio aparelho
+agenda alarmes que avisam o usuário quando ele está sem check-in, sem depender
+de internet nem da API no ar.
 
-Regras de produto já documentadas (`docs/ProvaVida.md`, `docs/Arquitetura.md` §9):
+Regras de produto (`docs/ProvaVida.md`, `docs/Arquitetura.md` §9), com os
+horários e textos aprovados por Carlos em 2026-12-30:
 
-- Sem check-in até as 20h do dia → push no celular do usuário.
-- Dois dias seguidos sem check-in, até as 21h do segundo dia → push no celular do usuário.
-- No terceiro dia, o contato de emergência é acionado — isso é a **Fase 7**, fora deste spec.
+- Sem check-in até as **20h** do dia (hora local do aparelho) → notificação
+  local: título **"ProvaVida"**, corpo *"Você ainda não fez seu check-in de
+  hoje. Toque para confirmar que está tudo bem."*
+- **Segundo dia** sem check-in, às **21h** → notificação local: título
+  **"ProvaVida"**, corpo *"Faz 2 dias sem check-in. Faça o seu agora; se não
+  fizer até amanhã, seu contato de emergência será avisado."*
+- No terceiro dia, o contato de emergência é acionado pelo servidor — isso é a
+  **Fase 7**, fora deste spec, e continua sendo a rede de segurança de verdade.
+
+Decisões fechadas em 2026-12-30:
+
+1. ~~Provedor FCM~~ — superada pela decisão 3.
+2. **Só Android** por agora; iOS/APNs fora (sem conta Apple paga nem aparelho
+   para testar).
+3. **Lembrete local no app, sem worker no servidor** (correção de rumo acima).
+4. **Textos aprovados literalmente** (acima).
+5. **Horários fixos 20h e 21h**, hora local do aparelho, não configuráveis
+   nesta fase.
 
 Contexto técnico verificado na branch `dev-refatoracao` (head `73c13d1`):
 
-- A API **ainda não tem nenhum worker**; os únicos `BackgroundService` são
-  `SyncWorker` (1h) e `HeartbeatWorker` (3h) no mobile.
-- Check-in é um por dia: tabela `checkins` com `data DATE` e unicidade
-  `(usuario_id, data)`; a data é a **data local do aparelho** (`DateTime.Today` no
-  `CheckinMobileService`). A API não impõe fuso próprio sobre `data`.
-- Heartbeats ficam em `heartbeats (usuario_id, recebido_em)` (migration V005).
-- Migrations da API vão até V005; a próxima livre é **V006**.
-- `usuarios` e `checkins` têm `ON DELETE CASCADE` nas FKs filhas — excluir a conta
-  apaga os registros dependentes.
-- O app MAUI tem targets Android/iOS/MacCatalyst/Windows no `.csproj`, mas o uso
-  real hoje é Android; o `AndroidManifest.xml` ainda não declara permissão de
-  notificação.
+- Check-in é um por dia: `checkins.data` é a **data local do aparelho**
+  (`DateTime.Today` no `CheckinMobileService`), unicidade `(usuario_id, data)`.
+  O lembrete usa a mesma noção de "hoje" — sem fuso do servidor envolvido.
+- O app já tem workers mobile (`SyncWorker` 1h, `HeartbeatWorker` 3h), mas eles
+  rodam com o app vivo; alarme com app fechado exige `AlarmManager` do Android.
+- `AndroidManifest.xml` ainda não declara permissão de notificação nem
+  receivers. `App.OnStart` já concentra a inicialização (migrations → sessão →
+  sync), ponto natural de reagendamento.
+- Logoff (`LogoffService`) e exclusão de conta limpam a sessão local sem
+  chamada obrigatória à API — cancelar alarmes entra nesse mesmo caminho.
+
+## Definições
+
+- **D** = data local do último check-in registrado no aparelho. Se nunca houve
+  check-in, **D** = data local do primeiro login neste aparelho (registrada no
+  estado do agendamento); assim, conta nova sem check-in recebe o lembrete das
+  20h já no dia seguinte ao cadastro/login, e o das 21h no outro.
+- **Lembrete 1 (20h):** dispara às 20h de qualquer dia **sem** check-in naquele
+  dia (ou seja, todo dia posterior a D em que ainda não houve check-in, até o
+  usuário fazer check-in). Não dispara no dia D.
+- **Lembrete 2 (21h do D+2):** dispara uma única vez, às 21h de **D+2**, se não
+  houve check-in em D+1 nem em D+2. Depois dele, nenhum lembrete novo é
+  agendado até o próximo check-in (o próximo passo é a Fase 7, no servidor).
+  Exemplo: último check-in segunda (D); terça 20h lembrete 1; quarta 20h
+  lembrete 1 de novo e 21h lembrete 2; quinta em diante, silêncio local.
 
 ## Requirements
 
-### RF-601 — Registro e manutenção do device token
+### RF-601 — Agendamento ao logar e ao abrir o app
 
-**User Story:** Como usuário logado, quero que o app registre meu aparelho no
-servidor, para que eu possa receber o lembrete de check-in mesmo com o app fechado.
-
-#### Acceptance Criteria
-
-1. WHEN o usuário faz login (inclusive login silencioso) THEN o app SHALL enviar o
-   device token atual à API (`PUT /device-token`, autenticado por JWT)
-2. WHEN o provedor gera um token novo para o aparelho (rotação) THEN o app SHALL
-   reenviar o token à API na próxima oportunidade (abertura do app logado ou login)
-3. WHEN o mesmo token é registrado de novo para o mesmo usuário THEN a API SHALL
-   apenas atualizar `atualizado_em` (upsert), sem duplicar registro
-4. WHEN um token já registrado para outro usuário é registrado para um novo usuário
-   (aparelho trocou de conta) THEN a API SHALL mover o token para o novo usuário —
-   um token pertence a um único usuário por vez
-5. WHEN o usuário faz logoff THEN o app SHALL pedir a remoção do token
-   (`DELETE /device-token`) antes de limpar a sessão local; se a chamada falhar
-   (sem internet), o logoff SHALL continuar normalmente
-6. WHEN a conta é excluída THEN os device tokens do usuário SHALL ser apagados
-   junto (cascade), sem push posterior
-7. WHEN o usuário nega a permissão de notificação THEN o app SHALL continuar
-   funcionando normalmente (check-in, sync, heartbeat), apenas sem push
-
-### RF-602 — Push das 20h (sem check-in no dia)
-
-**User Story:** Como usuário que esqueceu o check-in, quero ser lembrado às 20h,
-para provar que estou bem antes de o dia acabar.
+**User Story:** Como usuário logado, quero que o app agende meus lembretes
+sozinho, para ser avisado se eu esquecer o check-in.
 
 #### Acceptance Criteria
 
-1. WHEN chega o horário agendado (20h, fuso da DECISÃO PENDENTE 3) THEN o worker
-   SHALL selecionar usuários **sem** check-in com `data` = dia corrente e com pelo
-   menos um device token registrado
-2. WHEN o usuário já fez check-in no dia THEN nenhum push SHALL ser enviado a ele
-3. WHEN o usuário não tem device token THEN ele SHALL ser apenas ignorado (log),
-   sem erro no ciclo
-4. WHEN o push já foi enviado ao usuário naquele dia THEN o worker SHALL NOT
-   reenviar, mesmo se executado de novo (idempotência por registro de envio)
-5. WHEN o usuário faz check-in depois do push THEN nada mais SHALL ser enviado
-   naquele dia e o ciclo do dia seguinte SHALL tratá-lo normalmente
-6. WHEN o envio para um usuário falha THEN o worker SHALL registrar a falha e
-   continuar com os demais usuários do ciclo
+1. WHEN o usuário faz login (inclusive cadastro seguido de login) THEN o app
+   SHALL agendar os próximos lembretes conforme as definições acima
+2. WHEN o app é aberto já logado THEN o app SHALL recalcular e reagendar os
+   lembretes a partir do último check-in local (idempotente: abrir várias vezes
+   não duplica alarme)
+3. WHEN não há usuário logado THEN nenhum lembrete SHALL estar agendado
+4. WHEN o aparelho é reiniciado (`BOOT_COMPLETED`) ou o app é atualizado
+   (`MY_PACKAGE_REPLACED`) THEN os lembretes SHALL ser reagendados a partir do
+   estado salvo, sem precisar abrir o app
 
-### RF-603 — Push das 21h do segundo dia (D+2)
-
-**User Story:** Como usuário há dois dias sem check-in, quero um alerta mais forte
-às 21h do segundo dia, antes de o contato de emergência ser acionado (Fase 7).
+### RF-602 — Lembrete das 20h
 
 #### Acceptance Criteria
 
-1. WHEN chega o horário agendado (21h, fuso da DECISÃO PENDENTE 3) THEN o worker
-   SHALL selecionar usuários sem check-in no dia corrente **e** sem check-in no
-   dia anterior (dois dias seguidos), com device token registrado
-2. WHEN o usuário fez check-in em qualquer um dos dois dias THEN nenhum push D+2
-   SHALL ser enviado a ele
-3. WHEN o push D+2 já foi enviado ao usuário naquele dia THEN o worker SHALL NOT
-   reenviar (idempotência, mesma regra do RF-602.4)
-4. WHEN o usuário recebe o push D+2 THEN o texto SHALL ser distinto do push das
-   20h (DECISÃO PENDENTE 4), deixando claro que é o segundo dia
-5. WHEN o usuário volta a fazer check-in THEN a contagem de dias sem check-in
-   SHALL zerar para os ciclos seguintes
+1. WHEN chega 20h (hora local) de um dia sem check-in naquele dia THEN o app
+   SHALL exibir a notificação com título "ProvaVida" e corpo "Você ainda não
+   fez seu check-in de hoje. Toque para confirmar que está tudo bem."
+2. WHEN já houve check-in naquele dia THEN nenhuma notificação das 20h SHALL
+   ser exibida naquele dia
+3. WHEN o lembrete das 20h dispara THEN o próximo lembrete SHALL ser agendado
+   (20h do dia seguinte e, se aplicável, 21h de D+2), sem depender de o usuário
+   abrir o app
+4. WHEN o usuário toca na notificação THEN o app SHALL abrir na tela de
+   check-in
 
-### RF-604 — Token inválido e limpeza
-
-**User Story:** Como sistema, quero descartar tokens mortos, para não acumular
-envios inúteis nem mascarar quem realmente recebe.
+### RF-603 — Lembrete das 21h do segundo dia
 
 #### Acceptance Criteria
 
-1. WHEN o provedor responde que o token é inválido/não registrado THEN a API SHALL
-   apagar aquele device token
-2. WHEN o provedor responde erro transitório (rede, 5xx, quota) THEN o token
-   SHALL ser mantido e a falha registrada em log
-3. WHEN um usuário tem vários tokens e um é inválido THEN só o inválido SHALL ser
-   apagado; os demais continuam recebendo
+1. WHEN chega 21h de D+2 sem check-in em D+1 e D+2 THEN o app SHALL exibir a
+   notificação com título "ProvaVida" e corpo "Faz 2 dias sem check-in. Faça o
+   seu agora; se não fizer até amanhã, seu contato de emergência será avisado."
+2. WHEN houve check-in em D+1 ou em D+2 antes das 21h THEN o lembrete 2 SHALL
+   NOT ser exibido
+3. WHEN o lembrete 2 já disparou THEN nenhum lembrete SHALL ser agendado de
+   novo até o próximo check-in ou login
 
-### RF-605 — Registro de envios (idempotência e histórico)
-
-**User Story:** Como sistema, quero registrar cada push enviado, para nunca mandar
-duas vezes no mesmo dia e para o painel admin (Fase 8) mostrar o histórico.
+### RF-604 — Check-in cancela e reagenda
 
 #### Acceptance Criteria
 
-1. WHEN um push é enviado com sucesso THEN SHALL existir registro com usuário,
-   tipo (20h ou D+2), data de referência e instante do envio
-2. WHEN o worker roda duas vezes no mesmo dia (restart da API, janela de
-   recuperação) THEN o registro existente SHALL impedir o segundo envio ao mesmo
-   usuário pelo mesmo tipo no mesmo dia
-3. WHEN o envio falha para todos os tokens do usuário THEN nenhum registro de
-   sucesso SHALL ser gravado (permitindo nova tentativa na janela de recuperação,
-   se ela existir — DECISÃO PENDENTE 3)
+1. WHEN o usuário faz check-in (online ou offline, salvo localmente) THEN os
+   lembretes pendentes SHALL ser recalculados com D = hoje: nada às 20h de hoje,
+   próximo lembrete 1 amanhã às 20h se não houver check-in amanhã
+2. WHEN um sync traz check-in feito em outro aparelho THEN o agendamento SHALL
+   ser recalculado do mesmo jeito na próxima abertura/sync concluído
 
-### RF-606 — Configuração e segredos
-
-**User Story:** Como mantenedor, quero a credencial do provedor fora do repositório,
-seguindo o padrão dos demais secrets (`docs/Arquitetura.md` §10).
+### RF-605 — Logoff e exclusão cancelam
 
 #### Acceptance Criteria
 
-1. WHEN a API sobe sem a credencial de push configurada THEN ela SHALL subir
-   normalmente, com os workers de push desativados e aviso em log (push não pode
-   derrubar a API)
-2. WHEN a credencial está configurada via variável de ambiente THEN os workers
-   SHALL enviar normalmente
-3. Nenhuma credencial de push SHALL ser commitada no repositório
+1. WHEN o usuário faz logoff THEN todos os lembretes SHALL ser cancelados
+2. WHEN a conta é excluída THEN todos os lembretes SHALL ser cancelados e o
+   estado do agendamento apagado
+3. WHEN outro usuário loga no mesmo aparelho THEN os lembretes SHALL ser
+   agendados para a nova conta, sem resíduo da anterior
 
-## Decisões pendentes
+### RF-606 — Permissão de notificação
 
-### DECISÃO PENDENTE 1 — Provedor de push
+#### Acceptance Criteria
 
-- **Opção A (recomendada): Firebase Cloud Messaging (FCM).** Padrão do Android,
-  gratuito, SDK oficial .NET (`FirebaseAdmin`) para a API e integração MAUI
-  conhecida. Exige criar projeto no Firebase (conta Google), baixar
-  `google-services.json` para o app e a chave de service account para a API.
-  O FCM também entrega para iOS (via APNs por baixo), se um dia precisar.
-- **Opção B: outro provedor** (ex.: OneSignal). Camada extra e conta nova, sem
-  ganho claro para o tamanho do projeto.
-- **Recomendação: A.** O cronograma já nomeia "FCM/APNs" (6.1) e a arquitetura
-  (§9) idem. Falta só o Carlos confirmar/criar a conta Firebase.
+1. WHEN o usuário loga pela primeira vez (Android 13+) THEN o app SHALL pedir a
+   permissão `POST_NOTIFICATIONS` explicando para que serve
+2. WHEN a permissão é negada THEN o app SHALL continuar funcionando, avisar o
+   usuário **uma vez** de que sem a permissão os lembretes não aparecem, e não
+   insistir a cada abertura
+3. WHEN a permissão é concedida depois (nas configurações do Android) THEN os
+   lembretes SHALL voltar a aparecer sem precisar relogar
 
-### DECISÃO PENDENTE 2 — Plataformas: só Android ou iOS também?
+### RF-607 — Sem duplicar, sem depender de rede
 
-- **Opção A (recomendada): só Android nesta fase.** É o aparelho real de uso; iOS
-  exigiria conta Apple Developer paga, certificados APNs e um iPhone para testar.
-  A abstração de envio (design) deixa a porta aberta sem custo agora.
-- **Opção B: Android + iOS já.** Mais trabalho e custo antes de existir usuário iOS.
-- **Recomendação: A.**
+#### Acceptance Criteria
 
-### DECISÃO PENDENTE 3 — Horário, fuso e API fora do ar
+1. WHEN o agendamento é recalculado várias vezes no mesmo estado THEN SHALL
+   existir no máximo um alarme de cada tipo pendente
+2. WHEN o aparelho está sem internet THEN os lembretes SHALL disparar do mesmo
+   jeito (tudo é local)
+3. WHEN o relógio/fuso do aparelho muda THEN o próximo recálculo (abertura do
+   app ou disparo) SHALL corrigir os horários para 20h/21h locais
 
-Os horários 20h/21h já estão no produto; falta o fuso de referência e o que fazer
-se a API estiver fora do ar no horário.
+## Limites honestos (não são defeitos, são do desenho local)
 
-- **Fuso — Opção A (recomendada): `America/Sao_Paulo` fixo para todos.** Simples e
-  coerente com a data local do aparelho para usuários no Brasil. Limite conhecido:
-  usuário em outro fuso recebe no horário de São Paulo, e a "data" do check-in é a
-  do aparelho dele — pode haver desencontro de um dia nas bordas.
-- **Fuso — Opção B: fuso por usuário** (app envia o fuso no registro do token).
-  Correto para qualquer lugar, mas adiciona coluna, regra e testes agora.
-- **API fora do ar — Opção A (recomendada): janela de recuperação.** Ao subir (e a
-  cada ciclo de verificação), se o horário do dia já passou e ainda não houve
-  envio, o worker envia com atraso no mesmo dia (ex.: até 23h59). O registro de
-  envios (RF-605) impede duplicidade. Um lembrete atrasado ainda serve; um
-  lembrete perdido, não.
-- **API fora do ar — Opção B: perdeu, perdeu.** Só envia no horário exato; mais
-  simples, mas um restart às 20h apaga o lembrete do dia inteiro.
-- **Recomendação: fuso A + recuperação A.**
-
-### DECISÃO PENDENTE 4 — Texto dos pushes
-
-Propostas para aprovação/ajuste (título + corpo):
-
-- **20h:** "ProvaVida" / "Você ainda não fez seu check-in de hoje. Toque para confirmar que está bem. 💚"
-- **D+2 21h:** "ProvaVida — segundo dia sem check-in" / "Faz 2 dias que você não faz check-in. Se estiver bem, toque aqui para confirmar. Amanhã seu contato de emergência será avisado."
-- **Recomendação:** aprovar ou ajustar o tom; o aviso de que o contato será
-  acionado no D+2 é importante para não assustar a família sem necessidade.
-
-### DECISÃO PENDENTE 5 — Vários aparelhos por usuário
-
-- **Opção A (recomendada): vários device tokens por usuário.** Trocar de celular,
-  reinstalar o app ou usar dois aparelhos não quebra o lembrete; o push vai para
-  todos os tokens registrados. Custo: tabela própria (já prevista no design).
-- **Opção B: um token por usuário** (o último registrado vence). Mais simples,
-  mas aparelho antigo "rouba" ou perde o lembrete silenciosamente.
-- **Recomendação: A**, com a regra do RF-601.4 (token muda de dono ao trocar de conta).
-
-### DECISÃO PENDENTE 6 — Heartbeat recente conta como sinal de vida?
-
-Hoje o celular manda heartbeat a cada 3h. Se o usuário não fez check-in mas o
-heartbeat chegou há pouco, o aparelho está ligado e com internet.
-
-- **Opção A (recomendada): heartbeat NÃO substitui check-in.** O produto é
-  "provar que estou vivo" com ação consciente; aparelho ligado não prova nada
-  sobre a pessoa. Push sai mesmo com heartbeat recente.
-- **Opção B: heartbeat recente adia/cancela o push.** Menos lembretes, mas enfraquece
-  exatamente a garantia que o app vende — e o contato de emergência (Fase 7)
-  herdaria a mesma dúvida.
-- **Recomendação: A.** (O heartbeat pode ser exibido no admin, Fase 8, como
-  informação — não como critério.)
-
-## Glossary
-
-| Termo | Definição |
-|---|---|
-| Device token | Identificador que o provedor de push gera para uma instalação do app num aparelho; é o "endereço" do push |
-| FCM | Firebase Cloud Messaging, serviço de push do Google (Android; também entrega iOS via APNs) |
-| APNs | Apple Push Notification service, serviço de push da Apple |
-| D+2 | Segundo dia seguido sem check-in (push das 21h); D+3 é o contato de emergência (Fase 7) |
-| Idempotência | Rodar o worker de novo no mesmo dia não gera push duplicado |
-| Janela de recuperação | Envio com atraso no mesmo dia quando a API estava fora do ar no horário agendado |
+- Celular desligado, sem bateria ou app **forçado a parar** nas configurações:
+  o alarme não toca. É o preço aceito ao descartar o push do servidor; a rede
+  de segurança continua sendo a Fase 7 (contato de emergência no 3º dia).
+- Alarme inexato pode atrasar alguns minutos conforme o fabricante/economia de
+  bateria (ver design). Para lembrete das 20h, atraso de minutos é aceitável.
+- O servidor não sabe se o lembrete foi entregue ou lido — e não precisa: a
+  Fase 7 conta os dias sem check-in no banco, não os lembretes.
