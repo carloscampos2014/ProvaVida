@@ -182,11 +182,9 @@ public class SqliteTokenRepositoryIntegrationTests : IAsyncLifetime
         recuperado!.Id.Should().Be(tokenNovo.Id);
         recuperado.AccessToken.Should().Be("token.novo.valido");
 
-        using var conn = new SqliteConnection($"Data Source={_dbPath}");
-        var totalLinhas = await conn.QuerySingleAsync<long>(
-            "SELECT COUNT(*) FROM tokens WHERE usuario_id = @UsuarioId",
-            new { UsuarioId = usuarioId.ToString() });
-        totalLinhas.Should().Be(1L);
+        var todos = await repo.GetAllAsync();
+        todos.Success.Should().BeTrue();
+        todos.Data.Should().ContainSingle();
     }
 
     [Fact]
@@ -196,36 +194,35 @@ public class SqliteTokenRepositoryIntegrationTests : IAsyncLifetime
         await InserirUsuarioAsync(usuarioId);
 
         // Simula instalação antiga com linhas acumuladas, inseridas direto
-        // no banco sem passar pelo SaveAsync.
+        // no banco sem passar pelo SaveAsync. Os Guids vão em maiúsculas,
+        // formato em que o provider grava, para a FK de usuario_id casar.
         using (var conn = new SqliteConnection($"Data Source={_dbPath}"))
         {
             await conn.OpenAsync();
-            await conn.ExecuteAsync(
-                @"INSERT INTO tokens (id, usuario_id, access_token, refresh_token, expires_at, senha_hash, criado_em)
-                  VALUES (@Id, @UsuarioId, @AccessToken, @RefreshToken, @ExpiresAt, @SenhaHash, @CriadoEm)",
-                new[]
-                {
-                    new
-                    {
-                        Id = Guid.NewGuid().ToString(),
-                        UsuarioId = usuarioId.ToString(),
-                        AccessToken = "token.antigo.expirado",
-                        RefreshToken = "refresh.antigo",
-                        ExpiresAt = "2026-12-29T11:00:00.0000000",
-                        SenhaHash = new string('a', 64),
-                        CriadoEm = "2026-12-29T10:00:00.0000000"
-                    },
-                    new
-                    {
-                        Id = Guid.NewGuid().ToString(),
-                        UsuarioId = usuarioId.ToString(),
-                        AccessToken = "token.novo.valido",
-                        RefreshToken = "refresh.novo",
-                        ExpiresAt = "2026-12-30T11:00:00.0000000",
-                        SenhaHash = new string('a', 64),
-                        CriadoEm = "2026-12-30T10:00:00.0000000"
-                    }
-                });
+            const string insertSql =
+                "INSERT INTO tokens (id, usuario_id, access_token, refresh_token, expires_at, senha_hash, criado_em) " +
+                "VALUES (@Id, @UsuarioId, @AccessToken, @RefreshToken, @ExpiresAt, @SenhaHash, @CriadoEm)";
+
+            await conn.ExecuteAsync(insertSql, new
+            {
+                Id = Guid.NewGuid().ToString().ToUpperInvariant(),
+                UsuarioId = usuarioId.ToString().ToUpperInvariant(),
+                AccessToken = "token.antigo.expirado",
+                RefreshToken = "refresh.antigo",
+                ExpiresAt = "2026-12-29T11:00:00.0000000",
+                SenhaHash = new string('a', 64),
+                CriadoEm = "2026-12-29T10:00:00.0000000"
+            });
+            await conn.ExecuteAsync(insertSql, new
+            {
+                Id = Guid.NewGuid().ToString().ToUpperInvariant(),
+                UsuarioId = usuarioId.ToString().ToUpperInvariant(),
+                AccessToken = "token.novo.valido",
+                RefreshToken = "refresh.novo",
+                ExpiresAt = "2026-12-30T11:00:00.0000000",
+                SenhaHash = new string('a', 64),
+                CriadoEm = "2026-12-30T10:00:00.0000000"
+            });
         }
 
         var repo = new SqliteTokenRepository(_factory);
