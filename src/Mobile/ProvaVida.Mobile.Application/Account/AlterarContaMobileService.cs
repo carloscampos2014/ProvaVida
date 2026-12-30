@@ -31,7 +31,14 @@ public class AlterarContaMobileService : IAlterarContaMobileService
         _logger = logger;
     }
 
-    public async Task<Result> ExecuteAsync(string novoNome, string novoWhatsapp, string senhaAnterior, string? senhaNova = null)
+    public async Task<Result> ExecuteAsync(
+        string novoNome,
+        string novoWhatsapp,
+        string contatoEmergenciaNome,
+        string contatoEmergenciaEmail,
+        string contatoEmergenciaWhatsapp,
+        string senhaAnterior,
+        string? senhaNova = null)
     {
         try
         {
@@ -41,6 +48,16 @@ public class AlterarContaMobileService : IAlterarContaMobileService
 
             if (!System.Text.RegularExpressions.Regex.IsMatch(novoWhatsapp, @"^\d{10,11}$"))
                 return Result.Fail("WhatsApp deve conter 10 ou 11 dígitos numéricos.");
+
+            if (string.IsNullOrWhiteSpace(contatoEmergenciaNome) || contatoEmergenciaNome.Length > 200)
+                return Result.Fail("Nome do contato de emergência é obrigatório (máx. 200 caracteres).");
+
+            if (string.IsNullOrWhiteSpace(contatoEmergenciaEmail)
+                || !System.Net.Mail.MailAddress.TryCreate(contatoEmergenciaEmail, out _))
+                return Result.Fail("E-mail do contato de emergência inválido.");
+
+            if (!System.Text.RegularExpressions.Regex.IsMatch(contatoEmergenciaWhatsapp, @"^\d{10,11}$"))
+                return Result.Fail("WhatsApp do contato deve conter 10 ou 11 dígitos numéricos.");
 
             if (string.IsNullOrWhiteSpace(senhaAnterior))
                 return Result.Fail("Senha anterior é obrigatória.");
@@ -61,7 +78,10 @@ public class AlterarContaMobileService : IAlterarContaMobileService
             var senhaHashNova = string.IsNullOrEmpty(senhaNova) ? null : Sha256Helper.ComputeHash(senhaNova);
 
             // Cria o request
-            var request = new AlterarContaRequest(novoNome, novoWhatsapp, senhaHashAnterior, senhaHashNova);
+            var request = new AlterarContaRequest(
+                novoNome, novoWhatsapp,
+                contatoEmergenciaNome, contatoEmergenciaEmail, contatoEmergenciaWhatsapp,
+                senhaHashAnterior, senhaHashNova);
 
             // Chama a API — PUT /account com access token
             var response = await _apiClient.PutAsync<AlterarContaRequest, UsuarioDto>(

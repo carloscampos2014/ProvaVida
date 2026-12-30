@@ -60,7 +60,7 @@ public class AlterarContaCommandServiceTests
             AtualizadoEm = DateTimeOffset.UtcNow
         };
 
-        var command = new AlterarContaCommand(novoNome, novoWhatsapp, senhaHash, novoHash);
+        var command = new AlterarContaCommand(novoNome, novoWhatsapp, "Contato Novo", "contato.novo@exemplo.com", "11987654323", senhaHash, novoHash);
 
         _usuarioRepositoryMock
             .Setup(r => r.GetByIdAsync(usuarioId))
@@ -82,6 +82,9 @@ public class AlterarContaCommandServiceTests
         resultado.Data.Should().NotBeNull();
         resultado.Data!.Nome.Should().Be(novoNome);
         resultado.Data.Whatsapp.Should().Be(novoWhatsapp);
+        resultado.Data.ContatoEmergenciaNome.Should().Be("Contato Novo");
+        resultado.Data.ContatoEmergenciaEmail.Should().Be("contato.novo@exemplo.com");
+        resultado.Data.ContatoEmergenciaWhatsapp.Should().Be("11987654323");
         _refreshTokenRepositoryMock.Verify(r => r.RevokeAllByUsuarioIdAsync(usuarioId), Times.Once);
     }
 
@@ -97,7 +100,7 @@ public class AlterarContaCommandServiceTests
         var novoWhatsapp = "11987654321";
         var novoHash = "cafebabe1234567890abcdef1234567890abcdef1234567890abcdef12345678";
 
-        var command = new AlterarContaCommand(novoNome, novoWhatsapp, senhaHash, novoHash);
+        var command = new AlterarContaCommand(novoNome, novoWhatsapp, "Contato Novo", "contato.novo@exemplo.com", "11987654323", senhaHash, novoHash);
 
         _usuarioRepositoryMock
             .Setup(r => r.GetByIdAsync(usuarioId))
@@ -137,7 +140,7 @@ public class AlterarContaCommandServiceTests
             AtualizadoEm = DateTimeOffset.UtcNow
         };
 
-        var command = new AlterarContaCommand(novoNome, novoWhatsapp, senhaHashIncorreta, null);
+        var command = new AlterarContaCommand(novoNome, novoWhatsapp, "Contato Novo", "contato.novo@exemplo.com", "11987654323", senhaHashIncorreta, null);
 
         _usuarioRepositoryMock
             .Setup(r => r.GetByIdAsync(usuarioId))
@@ -160,7 +163,7 @@ public class AlterarContaCommandServiceTests
         var usuarioId = _faker.Random.Guid();
         var senhaHash = "deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678";
         var novoWhatsapp = "11987654321";
-        var command = new AlterarContaCommand(string.Empty, novoWhatsapp, senhaHash, null);
+        var command = new AlterarContaCommand(string.Empty, novoWhatsapp, "Contato Novo", "contato.novo@exemplo.com", "11987654323", senhaHash, null);
 
         var usuario = new Usuario
         {
@@ -197,7 +200,7 @@ public class AlterarContaCommandServiceTests
         var senhaHash = "deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678";
         var novoNome = _faker.Person.FirstName;
         var novoWhatsappInvalido = "123"; // menos de 10 dígitos
-        var command = new AlterarContaCommand(novoNome, novoWhatsappInvalido, senhaHash, null);
+        var command = new AlterarContaCommand(novoNome, novoWhatsappInvalido, "Contato Novo", "contato.novo@exemplo.com", "11987654323", senhaHash, null);
 
         var usuario = new Usuario
         {
@@ -222,5 +225,42 @@ public class AlterarContaCommandServiceTests
 
         // Assert
         resultado.Success.Should().BeFalse();
+    }
+    // ── Cenário 6: Validação - E-mail do contato inválido ─────────────────
+
+    [Fact]
+    public async Task ExecuteAsync_QuandoEmailContatoInvalido_DeveRetornarFalha()
+    {
+        var usuarioId = _faker.Random.Guid();
+        var senhaHash = "deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678";
+        var command = new AlterarContaCommand(
+            "Nome Novo", "11987654321",
+            "Contato Novo", "email-invalido", "11987654323",
+            senhaHash, null);
+
+        var resultado = await _service.ExecuteAsync(usuarioId, command);
+
+        resultado.Success.Should().BeFalse();
+        resultado.MessageErro.Should().Contain("contato");
+        _usuarioRepositoryMock.Verify(r => r.UpsertAsync(It.IsAny<Usuario>()), Times.Never);
+    }
+
+    // ── Cenário 7: Validação - WhatsApp do contato inválido ───────────────
+
+    [Fact]
+    public async Task ExecuteAsync_QuandoWhatsappContatoInvalido_DeveRetornarFalha()
+    {
+        var usuarioId = _faker.Random.Guid();
+        var senhaHash = "deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678";
+        var command = new AlterarContaCommand(
+            "Nome Novo", "11987654321",
+            "Contato Novo", "contato.novo@exemplo.com", "123",
+            senhaHash, null);
+
+        var resultado = await _service.ExecuteAsync(usuarioId, command);
+
+        resultado.Success.Should().BeFalse();
+        resultado.MessageErro.Should().Contain("contato");
+        _usuarioRepositoryMock.Verify(r => r.UpsertAsync(It.IsAny<Usuario>()), Times.Never);
     }
 }

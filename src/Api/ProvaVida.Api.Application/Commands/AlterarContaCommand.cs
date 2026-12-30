@@ -11,6 +11,9 @@ namespace ProvaVida.Api.Application.Commands;
 public record AlterarContaCommand(
     string Nome,
     string Whatsapp,
+    string ContatoEmergenciaNome,
+    string ContatoEmergenciaEmail,
+    string ContatoEmergenciaWhatsapp,
     string SenhaHashAnterior,
     string? SenhaHashNova = null
 )
@@ -21,7 +24,11 @@ public record AlterarContaCommand(
     public static AlterarContaCommand FromRequest(
         string nome,
         string whatsapp,
+        string contatoEmergenciaNome,
+        string contatoEmergenciaEmail,
+        string contatoEmergenciaWhatsapp,
         string senhaHashAnterior,
         string? senhaHashNova = null) =>
-        new(nome, whatsapp, senhaHashAnterior, senhaHashNova);
+        new(nome, whatsapp, contatoEmergenciaNome, contatoEmergenciaEmail,
+            contatoEmergenciaWhatsapp, senhaHashAnterior, senhaHashNova);
 }

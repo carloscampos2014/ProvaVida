@@ -63,7 +63,10 @@ public class AccountController : ControllerBase
         }
 
         // Cria o comando e executa
-        var command = AlterarContaCommand.FromRequest(request.Nome, request.Whatsapp, request.SenhaHashAnterior, request.SenhaHashNova);
+        var command = AlterarContaCommand.FromRequest(
+            request.Nome, request.Whatsapp,
+            request.ContatoEmergenciaNome, request.ContatoEmergenciaEmail, request.ContatoEmergenciaWhatsapp,
+            request.SenhaHashAnterior, request.SenhaHashNova);
         var result = await _alterarContaService.ExecuteAsync(usuarioId, command);
 
         if (!result.Success)

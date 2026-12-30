@@ -11,6 +11,9 @@ namespace ProvaVida.Shared.Dtos;
 public record AlterarContaRequest(
     string Nome,
     string Whatsapp,
+    string ContatoEmergenciaNome,
+    string ContatoEmergenciaEmail,
+    string ContatoEmergenciaWhatsapp,
     string SenhaHashAnterior,
     string? SenhaHashNova = null
 );

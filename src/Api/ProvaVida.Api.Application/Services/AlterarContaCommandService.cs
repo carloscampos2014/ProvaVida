@@ -69,6 +69,9 @@ public class AlterarContaCommandService : IAlterarContaCommandService
             // Atualiza os dados
             usuario.Nome = command.Nome;
             usuario.Whatsapp = command.Whatsapp;
+            usuario.ContatoEmergenciaNome = command.ContatoEmergenciaNome;
+            usuario.ContatoEmergenciaEmail = command.ContatoEmergenciaEmail;
+            usuario.ContatoEmergenciaWhatsapp = command.ContatoEmergenciaWhatsapp;
             usuario.AtualizadoEm = DateTimeOffset.UtcNow;
 
             // Se uma nova senha foi fornecida, atualiza e revoga todos os tokens

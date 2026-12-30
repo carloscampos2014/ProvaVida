@@ -21,6 +21,15 @@ public partial class AlterarPerfilViewModel : ObservableObject
     public partial string NovoWhatsapp { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string ContatoEmergenciaNome { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ContatoEmergenciaEmail { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ContatoEmergenciaWhatsapp { get; set; } = string.Empty;
+
+    [ObservableProperty]
     public partial string SenhaAnterior { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -54,6 +63,9 @@ public partial class AlterarPerfilViewModel : ObservableObject
             {
                 NovoNome = usuario.Nome;
                 NovoWhatsapp = usuario.Whatsapp;
+                ContatoEmergenciaNome = usuario.ContatoEmergenciaNome;
+                ContatoEmergenciaEmail = usuario.ContatoEmergenciaEmail;
+                ContatoEmergenciaWhatsapp = usuario.ContatoEmergenciaWhatsapp;
             }
         }
         catch (Exception ex)
@@ -71,7 +83,9 @@ public partial class AlterarPerfilViewModel : ObservableObject
             Mensagem = string.Empty;
 
             var resultado = await _alterarContaService.ExecuteAsync(
-                NovoNome, NovoWhatsapp, SenhaAnterior, SenhaNova);
+                NovoNome, NovoWhatsapp,
+                ContatoEmergenciaNome, ContatoEmergenciaEmail, ContatoEmergenciaWhatsapp,
+                SenhaAnterior, SenhaNova);
 
             if (resultado.Success)
             {

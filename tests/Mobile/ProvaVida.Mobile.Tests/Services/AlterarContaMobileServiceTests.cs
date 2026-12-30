@@ -89,14 +89,19 @@ public class AlterarContaMobileServiceTests
             .Returns(Task.CompletedTask);
 
         // Act
-        var resultado = await _service.ExecuteAsync(novoNome, novoWhatsapp, senhaAnterior, null);
+        var resultado = await _service.ExecuteAsync(novoNome, novoWhatsapp, "Contato Novo", "contato.novo@exemplo.com", "11987654323", senhaAnterior, null);
 
         // Assert
         resultado.Success.Should().BeTrue();
         _sessionManagerMock.Verify(s => s.SaveSessionAsync(It.IsAny<Usuario>(), It.IsAny<string>()), Times.Once);
         // O PUT usa o token renovado pelo TokenManager, não o guardado vencido
         _apiClientMock.Verify(c => c.PutAsync<AlterarContaRequest, UsuarioDto>(
-            "account", It.IsAny<AlterarContaRequest>(), "token_renovado", It.IsAny<CancellationToken>()), Times.Once);
+            "account",
+            It.Is<AlterarContaRequest>(r =>
+                r.ContatoEmergenciaNome == "Contato Novo"
+                && r.ContatoEmergenciaEmail == "contato.novo@exemplo.com"
+                && r.ContatoEmergenciaWhatsapp == "11987654323"),
+            "token_renovado", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // ── Cenário 2: Falha - Nome vazio ──────────────────────────────────────
@@ -109,7 +114,7 @@ public class AlterarContaMobileServiceTests
         var senhaAnterior = "minha_senha";
 
         // Act
-        var resultado = await _service.ExecuteAsync(string.Empty, novoWhatsapp, senhaAnterior, null);
+        var resultado = await _service.ExecuteAsync(string.Empty, novoWhatsapp, "Contato Novo", "contato.novo@exemplo.com", "11987654323", senhaAnterior, null);
 
         // Assert
         resultado.Success.Should().BeFalse();
@@ -126,7 +131,7 @@ public class AlterarContaMobileServiceTests
         var senhaAnterior = "minha_senha";
 
         // Act
-        var resultado = await _service.ExecuteAsync(novoNome, novoWhatsappInvalido, senhaAnterior, null);
+        var resultado = await _service.ExecuteAsync(novoNome, novoWhatsappInvalido, "Contato Novo", "contato.novo@exemplo.com", "11987654323", senhaAnterior, null);
 
         // Assert
         resultado.Success.Should().BeFalse();
@@ -147,7 +152,7 @@ public class AlterarContaMobileServiceTests
             .ReturnsAsync((Usuario?)null);
 
         // Act
-        var resultado = await _service.ExecuteAsync(novoNome, novoWhatsapp, senhaAnterior, null);
+        var resultado = await _service.ExecuteAsync(novoNome, novoWhatsapp, "Contato Novo", "contato.novo@exemplo.com", "11987654323", senhaAnterior, null);
 
         // Assert
         resultado.Success.Should().BeFalse();
@@ -197,7 +202,7 @@ public class AlterarContaMobileServiceTests
             .ThrowsAsync(new HttpRequestException("Forbidden", null, System.Net.HttpStatusCode.Forbidden));
 
         // Act
-        var resultado = await _service.ExecuteAsync(novoNome, novoWhatsapp, senhaAnterior, null);
+        var resultado = await _service.ExecuteAsync(novoNome, novoWhatsapp, "Contato Novo", "contato.novo@exemplo.com", "11987654323", senhaAnterior, null);
 
         // Assert
         resultado.Success.Should().BeFalse();

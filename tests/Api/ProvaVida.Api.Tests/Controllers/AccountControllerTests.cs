@@ -73,7 +73,7 @@ public class AccountControllerTests
             .Setup(s => s.ExecuteAsync(usuarioId, It.IsAny<AlterarContaCommand>()))
             .ReturnsAsync(Result<Usuario>.Ok(usuario));
 
-        var request = new AlterarContaRequest("Nome Novo", "11987654321", "hash-anterior");
+        var request = new AlterarContaRequest("Nome Novo", "11987654321", "Contato Novo", "contato.novo@exemplo.com", "11987654323", "hash-anterior");
 
         // Act
         var resultado = await _controller.AlterarConta(request);
@@ -115,7 +115,7 @@ public class AccountControllerTests
             HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity()) }
         };
 
-        var request = new AlterarContaRequest("Nome Novo", "11987654321", "hash-anterior");
+        var request = new AlterarContaRequest("Nome Novo", "11987654321", "Contato Novo", "contato.novo@exemplo.com", "11987654323", "hash-anterior");
 
         // Act
         var resultado = await _controller.AlterarConta(request);
