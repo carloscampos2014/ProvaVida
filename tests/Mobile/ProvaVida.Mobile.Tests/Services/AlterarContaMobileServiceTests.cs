@@ -69,14 +69,7 @@ public class AlterarContaMobileServiceTests
             _faker.Person.FirstName, _faker.Internet.Email(), "11987654322",
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
 
-        var token = new Entities.Token
-        {
-            AccessToken = "token_acesso",
-            RefreshToken = "token_refresh",
-            ExpiresIn = 3600,
-            UsuarioId = usuarioId,
-            CriadoEm = DateTimeOffset.UtcNow
-        };
+        var token = new TokenLocal { AccessToken = "token_acesso", RefreshToken = "token_refresh", UsuarioId = usuarioId };
 
         _sessionManagerMock
             .Setup(s => s.GetCurrentUserAsync())
@@ -90,12 +83,12 @@ public class AlterarContaMobileServiceTests
             .Setup(c => c.PutAsync<AlterarContaRequest, UsuarioDto>(
                 It.IsAny<string>(),
                 It.IsAny<AlterarContaRequest>(),
-                It.IsAny<string>()))
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(usuarioDto);
 
         _sessionManagerMock
             .Setup(s => s.SaveSessionAsync(It.IsAny<Usuario>(), It.IsAny<string>()))
-            .ReturnsAsync(true);
+            .Returns(Task.CompletedTask);
 
         // Act
         var resultado = await _service.ExecuteAsync(novoNome, novoWhatsapp, senhaAnterior, null);
@@ -186,14 +179,7 @@ public class AlterarContaMobileServiceTests
             AtualizadoEm = DateTimeOffset.UtcNow
         };
 
-        var token = new Entities.Token
-        {
-            AccessToken = "token_acesso",
-            RefreshToken = "token_refresh",
-            ExpiresIn = 3600,
-            UsuarioId = usuarioId,
-            CriadoEm = DateTimeOffset.UtcNow
-        };
+        var token = new TokenLocal { AccessToken = "token_acesso", RefreshToken = "token_refresh", UsuarioId = usuarioId };
 
         _sessionManagerMock
             .Setup(s => s.GetCurrentUserAsync())
@@ -207,7 +193,7 @@ public class AlterarContaMobileServiceTests
             .Setup(c => c.PutAsync<AlterarContaRequest, UsuarioDto>(
                 It.IsAny<string>(),
                 It.IsAny<AlterarContaRequest>(),
-                It.IsAny<string>()))
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Forbidden", null, System.Net.HttpStatusCode.Forbidden));
 
         // Act

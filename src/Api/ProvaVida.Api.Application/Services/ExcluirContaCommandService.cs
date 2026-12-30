@@ -75,7 +75,12 @@ public class ExcluirContaCommandService : IExcluirContaCommandService
                 _logger.LogInformation("Removidos refresh tokens do usuário {UsuarioId}.", usuarioId);
 
                 // 2. Remove todos os check-ins do usuário
-                await _checkinRepository.DeleteByUsuarioIdAsync(usuarioId);
+                var checkinsResult = await _checkinRepository.DeleteByUsuarioIdAsync(usuarioId);
+                if (!checkinsResult.Success)
+                {
+                    _logger.LogError("Falha ao remover check-ins do usuário {UsuarioId}: {Erro}", usuarioId, checkinsResult.MessageErro);
+                    return Result.Fail(checkinsResult.MessageErro);
+                }
                 _logger.LogInformation("Removidos check-ins do usuário {UsuarioId}.", usuarioId);
 
                 // 3. Remove o usuário

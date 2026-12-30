@@ -1,3 +1,4 @@
+using ProvaVida.Api.Domain.Interfaces;
 using Bogus;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
@@ -66,12 +67,12 @@ public class AlterarContaCommandServiceTests
             .ReturnsAsync(Result<Usuario>.Ok(usuario));
 
         _usuarioRepositoryMock
-            .Setup(r => r.UpdateAsync(It.IsAny<Usuario>()))
-            .ReturnsAsync(Result<Usuario>.Ok(usuario with { Nome = novoNome, Whatsapp = novoWhatsapp }));
+            .Setup(r => r.UpsertAsync(It.IsAny<Usuario>()))
+            .ReturnsAsync(Result<Usuario>.Ok(usuario));
 
         _refreshTokenRepositoryMock
-            .Setup(r => r.RevogarPorUsuarioAsync(usuarioId))
-            .ReturnsAsync(Result.Ok());
+            .Setup(r => r.RevokeAllByUsuarioIdAsync(usuarioId))
+            .Returns(Task.CompletedTask);
 
         // Act
         var resultado = await _service.ExecuteAsync(usuarioId, command);
@@ -81,7 +82,7 @@ public class AlterarContaCommandServiceTests
         resultado.Data.Should().NotBeNull();
         resultado.Data!.Nome.Should().Be(novoNome);
         resultado.Data.Whatsapp.Should().Be(novoWhatsapp);
-        _refreshTokenRepositoryMock.Verify(r => r.RevogarPorUsuarioAsync(usuarioId), Times.Once);
+        _refreshTokenRepositoryMock.Verify(r => r.RevokeAllByUsuarioIdAsync(usuarioId), Times.Once);
     }
 
     // ── Cenário 2: Falha - Usuário não encontrado ──────────────────────────

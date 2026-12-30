@@ -6,6 +6,8 @@ using ProvaVida.Mobile.Application.Account;
 using ProvaVida.Mobile.Application.Auth;
 using ProvaVida.Mobile.Application.Http;
 using ProvaVida.Shared.Common;
+using ProvaVida.Shared.Dtos;
+using ProvaVida.Shared.Entities;
 using ProvaVida.Shared.Repositories;
 
 namespace ProvaVida.Mobile.Tests.Services;
@@ -46,7 +48,7 @@ public class ExcluirContaMobileServiceTests
         var senhaAnterior = "minha_senha";
         var senhaHashAnterior = "deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678";
 
-        var usuario = new Entities.Usuario
+        var usuario = new Usuario
         {
             Id = usuarioId,
             Nome = _faker.Person.FirstName,
@@ -60,14 +62,7 @@ public class ExcluirContaMobileServiceTests
             AtualizadoEm = DateTimeOffset.UtcNow
         };
 
-        var token = new Entities.Token
-        {
-            AccessToken = "token_acesso",
-            RefreshToken = "token_refresh",
-            ExpiresIn = 3600,
-            UsuarioId = usuarioId,
-            CriadoEm = DateTimeOffset.UtcNow
-        };
+        var token = new TokenLocal { AccessToken = "token_acesso", RefreshToken = "token_refresh", UsuarioId = usuarioId };
 
         _sessionManagerMock
             .Setup(s => s.GetCurrentUserAsync())
@@ -78,16 +73,16 @@ public class ExcluirContaMobileServiceTests
             .ReturnsAsync(token);
 
         _apiClientMock
-            .Setup(c => c.DeleteAsync(It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(true);
+            .Setup(c => c.DeleteAsync(It.IsAny<string>(), It.IsAny<ExcluirContaRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
 
         _sessionManagerMock
             .Setup(s => s.ClearSessionAsync())
-            .ReturnsAsync(true);
+            .Returns(Task.CompletedTask);
 
         _tokenRepositoryMock
-            .Setup(r => r.DeleteAsync(usuarioId))
-            .ReturnsAsync(Result.Ok());
+            .Setup(r => r.DeleteByUsuarioIdAsync(usuarioId))
+            .Returns(Task.CompletedTask);
 
         // Act
         var resultado = await _service.ExecuteAsync(senhaAnterior);
@@ -95,7 +90,7 @@ public class ExcluirContaMobileServiceTests
         // Assert
         resultado.Success.Should().BeTrue();
         _sessionManagerMock.Verify(s => s.ClearSessionAsync(), Times.Once);
-        _tokenRepositoryMock.Verify(r => r.DeleteAsync(It.IsAny<Guid>()), Times.Once);
+        _tokenRepositoryMock.Verify(r => r.DeleteByUsuarioIdAsync(usuarioId), Times.Once);
     }
 
     // ── Cenário 2: Falha - Senha vazia ────────────────────────────────────
@@ -123,7 +118,7 @@ public class ExcluirContaMobileServiceTests
 
         _sessionManagerMock
             .Setup(s => s.GetCurrentUserAsync())
-            .ReturnsAsync((Entities.Usuario?)null);
+            .ReturnsAsync((Usuario?)null);
 
         // Act
         var resultado = await _service.ExecuteAsync(senhaAnterior);
@@ -141,7 +136,7 @@ public class ExcluirContaMobileServiceTests
         var usuarioId = _faker.Random.Guid();
         var senhaAnterior = "minha_senha";
 
-        var usuario = new Entities.Usuario
+        var usuario = new Usuario
         {
             Id = usuarioId,
             Nome = _faker.Person.FirstName,
@@ -161,7 +156,7 @@ public class ExcluirContaMobileServiceTests
 
         _tokenRepositoryMock
             .Setup(r => r.GetByUsuarioIdAsync(usuarioId))
-            .ReturnsAsync((Entities.Token?)null);
+            .ReturnsAsync((TokenLocal?)null);
 
         // Act
         var resultado = await _service.ExecuteAsync(senhaAnterior);
@@ -180,7 +175,7 @@ public class ExcluirContaMobileServiceTests
         var senhaAnterior = "senha_errada";
         var senhaHashAnterior = "deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678";
 
-        var usuario = new Entities.Usuario
+        var usuario = new Usuario
         {
             Id = usuarioId,
             Nome = _faker.Person.FirstName,
@@ -194,14 +189,7 @@ public class ExcluirContaMobileServiceTests
             AtualizadoEm = DateTimeOffset.UtcNow
         };
 
-        var token = new Entities.Token
-        {
-            AccessToken = "token_acesso",
-            RefreshToken = "token_refresh",
-            ExpiresIn = 3600,
-            UsuarioId = usuarioId,
-            CriadoEm = DateTimeOffset.UtcNow
-        };
+        var token = new TokenLocal { AccessToken = "token_acesso", RefreshToken = "token_refresh", UsuarioId = usuarioId };
 
         _sessionManagerMock
             .Setup(s => s.GetCurrentUserAsync())
@@ -212,7 +200,7 @@ public class ExcluirContaMobileServiceTests
             .ReturnsAsync(token);
 
         _apiClientMock
-            .Setup(c => c.DeleteAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Setup(c => c.DeleteAsync(It.IsAny<string>(), It.IsAny<ExcluirContaRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Forbidden", null, System.Net.HttpStatusCode.Forbidden));
 
         // Act
@@ -232,7 +220,7 @@ public class ExcluirContaMobileServiceTests
         var senhaAnterior = "minha_senha";
         var senhaHashAnterior = "deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678";
 
-        var usuario = new Entities.Usuario
+        var usuario = new Usuario
         {
             Id = usuarioId,
             Nome = _faker.Person.FirstName,
@@ -246,14 +234,7 @@ public class ExcluirContaMobileServiceTests
             AtualizadoEm = DateTimeOffset.UtcNow
         };
 
-        var token = new Entities.Token
-        {
-            AccessToken = "token_acesso",
-            RefreshToken = "token_refresh",
-            ExpiresIn = 3600,
-            UsuarioId = usuarioId,
-            CriadoEm = DateTimeOffset.UtcNow
-        };
+        var token = new TokenLocal { AccessToken = "token_acesso", RefreshToken = "token_refresh", UsuarioId = usuarioId };
 
         _sessionManagerMock
             .Setup(s => s.GetCurrentUserAsync())
@@ -264,7 +245,7 @@ public class ExcluirContaMobileServiceTests
             .ReturnsAsync(token);
 
         _apiClientMock
-            .Setup(c => c.DeleteAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Setup(c => c.DeleteAsync(It.IsAny<string>(), It.IsAny<ExcluirContaRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Server Error", null, System.Net.HttpStatusCode.InternalServerError));
 
         // Act

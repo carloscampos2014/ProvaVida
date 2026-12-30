@@ -1,3 +1,4 @@
+using ProvaVida.Api.Domain.Interfaces;
 using Bogus;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
@@ -69,8 +70,8 @@ public class ExcluirContaCommandServiceTests
             .ReturnsAsync(Result.Ok());
 
         _refreshTokenRepositoryMock
-            .Setup(r => r.RevogarPorUsuarioAsync(usuarioId))
-            .ReturnsAsync(Result.Ok());
+            .Setup(r => r.RevokeAllByUsuarioIdAsync(usuarioId))
+            .Returns(Task.CompletedTask);
 
         _usuarioRepositoryMock
             .Setup(r => r.DeleteAsync(usuarioId))
@@ -82,7 +83,7 @@ public class ExcluirContaCommandServiceTests
         // Assert
         resultado.Success.Should().BeTrue();
         _checkinRepositoryMock.Verify(r => r.DeleteByUsuarioIdAsync(usuarioId), Times.Once);
-        _refreshTokenRepositoryMock.Verify(r => r.RevogarPorUsuarioAsync(usuarioId), Times.Once);
+        _refreshTokenRepositoryMock.Verify(r => r.RevokeAllByUsuarioIdAsync(usuarioId), Times.Once);
         _usuarioRepositoryMock.Verify(r => r.DeleteAsync(usuarioId), Times.Once);
     }
 

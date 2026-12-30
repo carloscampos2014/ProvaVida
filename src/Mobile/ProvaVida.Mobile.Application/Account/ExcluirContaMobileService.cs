@@ -60,6 +60,7 @@ public class ExcluirContaMobileService : IExcluirContaMobileService
 
             // Se chegou aqui, a exclusão foi bem-sucedida na API
             // Agora limpa os dados locais
+            await _tokenRepository.DeleteByUsuarioIdAsync(usuarioAtual.Id);
             await _sessionManager.ClearSessionAsync();
 
             _logger.LogInformation("Conta excluída com sucesso.");
