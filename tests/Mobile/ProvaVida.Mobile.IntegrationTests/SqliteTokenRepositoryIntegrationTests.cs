@@ -183,10 +183,10 @@ public class SqliteTokenRepositoryIntegrationTests : IAsyncLifetime
         recuperado.AccessToken.Should().Be("token.novo.valido");
 
         using var conn = new SqliteConnection($"Data Source={_dbPath}");
-        var totalLinhas = await conn.QuerySingleAsync<int>(
+        var totalLinhas = await conn.QuerySingleAsync<long>(
             "SELECT COUNT(*) FROM tokens WHERE usuario_id = @UsuarioId",
             new { UsuarioId = usuarioId.ToString() });
-        totalLinhas.Should().Be(1);
+        totalLinhas.Should().Be(1L);
     }
 
     [Fact]
