@@ -1,8 +1,8 @@
 namespace ProvaVida.Mobile.Application.Lembretes;
 
 /// <summary>
-/// Agenda os alarmes de lembrete no aparelho. A implementação Android
-/// (AlarmManager) entra na task 6.2; até lá vale a implementação no-op.
+/// Agenda os alarmes de lembrete no aparelho. No Android a implementação
+/// usa AlarmManager (task 6.2); nas outras plataformas vale a no-op.
 /// </summary>
 public interface IAgendadorLembretes
 {

@@ -38,36 +38,8 @@ public class LembreteCheckinService : ILembreteCheckinService
         DateOnly? ultimoCheckin,
         DateOnly? primeiroLogin,
         DateTime agoraLocal)
-    {
-        var hoje = DateOnly.FromDateTime(agoraLocal);
-        var d = ultimoCheckin ?? primeiroLogin ?? hoje;
-
-        var alarmes = new List<LembreteAgendado>();
-
-        // Lembrete diário (20h): próximo dia sem check-in, nunca depois de D+2.
-        // No dia D houve check-in (ou é o primeiro login), então o primeiro
-        // candidato é D+1; se hoje já passou das 20h, o candidato anda um dia.
-        var diaDiario = hoje > d ? hoje : d.AddDays(1);
-        var instanteDiario = diaDiario.ToDateTime(
-            new TimeOnly(LembretesCheckinConstantes.HoraLembreteDiario, 0));
-        if (instanteDiario <= agoraLocal)
-        {
-            diaDiario = diaDiario.AddDays(1);
-            instanteDiario = diaDiario.ToDateTime(
-                new TimeOnly(LembretesCheckinConstantes.HoraLembreteDiario, 0));
-        }
-
-        if (diaDiario <= d.AddDays(2))
-            alarmes.Add(new LembreteAgendado(TipoLembrete.Diario, instanteDiario));
-
-        // Lembrete do segundo dia (21h de D+2), uma única vez.
-        var instanteSegundoDia = d.AddDays(2).ToDateTime(
-            new TimeOnly(LembretesCheckinConstantes.HoraLembreteSegundoDia, 0));
-        if (instanteSegundoDia > agoraLocal)
-            alarmes.Add(new LembreteAgendado(TipoLembrete.SegundoDia, instanteSegundoDia));
-
-        return alarmes;
-    }
+        => CalculadoraLembretesCheckin.CalcularProximosAlarmes(
+            ultimoCheckin, primeiroLogin, agoraLocal);
 
     /// <inheritdoc/>
     public async Task RecalcularAsync(Guid usuarioId)

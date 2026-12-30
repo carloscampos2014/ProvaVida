@@ -119,13 +119,19 @@ public static class MauiProgram
         builder.Services.AddTransient<IExcluirContaMobileService, ExcluirContaMobileService>();
         builder.Services.AddTransient<ILogoffService, LogoffService>();
 
-        // ── Lembretes locais de check-in (Fase 6, task 6.1) ──────────────────
+        // ── Lembretes locais de check-in (Fase 6) ───────────────────────────
 
-        // Relógio injetável das regras; estado em Preferences; agendador no-op
-        // até a task 6.2 registrar a implementação Android (AlarmManager).
+        // Relógio injetável das regras; estado em Preferences; no Android o
+        // agendador é o AlarmManager (task 6.2), nas outras plataformas o
+        // no-op mantém o app compilando e funcionando sem lembrete.
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<IEstadoLembretesStore, MauiEstadoLembretesStore>();
+#if ANDROID
+        builder.Services.AddSingleton<IAgendadorLembretes, ProvaVida.Mobile.App.Lembretes.AndroidAgendadorLembretes>();
+#else
         builder.Services.AddSingleton<IAgendadorLembretes, AgendadorLembretesNoOp>();
+#endif
+        builder.Services.AddSingleton<IPermissaoLembretesService, MauiPermissaoLembretesService>();
         builder.Services.AddTransient<ILembreteCheckinService, LembreteCheckinService>();
 
         // ── ViewModels e Pages ────────────────────────────────────────────────

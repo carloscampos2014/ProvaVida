@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using ProvaVida.Mobile.Application.Auth;
+using ProvaVida.Mobile.Application.Lembretes;
 
 namespace ProvaVida.Mobile.App.ViewModels;
 
@@ -12,12 +13,17 @@ namespace ProvaVida.Mobile.App.ViewModels;
 public partial class LoginViewModel : ObservableObject
 {
     private readonly IAuthMobileService _authService;
+    private readonly IPermissaoLembretesService _permissaoLembretes;
     private readonly ILogger<LoginViewModel> _logger;
 
     /// <summary>Inicializa o ViewModel com as dependências necessárias.</summary>
-    public LoginViewModel(IAuthMobileService authService, ILogger<LoginViewModel> logger)
+    public LoginViewModel(
+        IAuthMobileService authService,
+        IPermissaoLembretesService permissaoLembretes,
+        ILogger<LoginViewModel> logger)
     {
         _authService = authService;
+        _permissaoLembretes = permissaoLembretes;
         _logger = logger;
     }
 
@@ -69,6 +75,11 @@ public partial class LoginViewModel : ObservableObject
 
             if (resultado.Success)
             {
+                // RF-606.1 — primeiro login: explicar e pedir a permissão de
+                // notificação dos lembretes (best-effort, não bloqueia).
+                // Agendar os lembretes neste ponto é a task 6.3.
+                await _permissaoLembretes.SolicitarSeNecessarioAsync();
+
                 // RF-203.4 — dados e tokens já foram persistidos pelo serviço; navegar para Check-in
                 await Shell.Current.GoToAsync("//CheckinPage");
             }

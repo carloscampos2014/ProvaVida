@@ -25,15 +25,15 @@
 
 ## 6.2 — Agendamento Android + permissões
 
-- [ ] Manifest: `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, receivers
-- [ ] Implementação Android de `IAgendadorLembretes` com `AlarmManager`
+- [x] Manifest: `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, receivers
+- [x] Implementação Android de `IAgendadorLembretes` com `AlarmManager`
       (exato se `CanScheduleExactAlarms`, senão inexato `SetAndAllowWhileIdle`;
       sem pedir `SCHEDULE_EXACT_ALARM` nesta fase), request codes fixos por tipo
-- [ ] Canal de notificação `lembretes_checkin` + exibição com título/textos das
+- [x] Canal de notificação `lembretes_checkin` + exibição com título/textos das
       constantes; toque abre o app na tela de check-in (extra de rota)
-- [ ] `LembreteReceiver`: exibe e reagenda o próximo a partir do estado salvo
-- [ ] `BootReceiver` (`BOOT_COMPLETED`/`MY_PACKAGE_REPLACED`): reagenda do estado
-- [ ] Pedido de `POST_NOTIFICATIONS` no primeiro login, com explicação; negada,
+- [x] `LembreteReceiver`: exibe e reagenda o próximo a partir do estado salvo
+- [x] `BootReceiver` (`BOOT_COMPLETED`/`MY_PACKAGE_REPLACED`): reagenda do estado
+- [x] Pedido de `POST_NOTIFICATIONS` no primeiro login, com explicação; negada,
       aviso único e app segue normal (RF-606)
 - **Aceite:** compila para Android; XAML/manifest conferidos (CI não compila o
       MAUI — declarar); comportamento só o aparelho real prova (6.4)

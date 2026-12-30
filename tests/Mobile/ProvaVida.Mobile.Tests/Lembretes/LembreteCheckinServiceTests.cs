@@ -288,6 +288,69 @@ public class LembreteCheckinServiceTests
 
     // ── Fakes ────────────────────────────────────────────────────────────────
 
+    // ── DeveExibir (disparo do alarme, task 6.2) ─────────────────────────
+
+    [Fact]
+    public void DeveExibir_DiarioNoDiaD_NaoExibe()
+    {
+        CalculadoraLembretesCheckin.DeveExibir(TipoLembrete.Diario, Segunda, null, Segunda)
+            .Should().BeFalse();
+    }
+
+    [Fact]
+    public void DeveExibir_DiarioEmD1ED2_Exibe()
+    {
+        CalculadoraLembretesCheckin.DeveExibir(
+                TipoLembrete.Diario, Segunda, null, Segunda.AddDays(1))
+            .Should().BeTrue();
+        CalculadoraLembretesCheckin.DeveExibir(
+                TipoLembrete.Diario, Segunda, null, Segunda.AddDays(2))
+            .Should().BeTrue();
+    }
+
+    [Fact]
+    public void DeveExibir_DiarioDepoisDoD2_NaoExibe()
+    {
+        CalculadoraLembretesCheckin.DeveExibir(
+                TipoLembrete.Diario, Segunda, null, Segunda.AddDays(3))
+            .Should().BeFalse();
+    }
+
+    [Fact]
+    public void DeveExibir_SegundoDiaAntesDoD2_NaoExibe()
+    {
+        CalculadoraLembretesCheckin.DeveExibir(
+                TipoLembrete.SegundoDia, Segunda, null, Segunda.AddDays(1))
+            .Should().BeFalse();
+    }
+
+    [Fact]
+    public void DeveExibir_SegundoDiaEmD2_Exibe()
+    {
+        CalculadoraLembretesCheckin.DeveExibir(
+                TipoLembrete.SegundoDia, Segunda, null, Segunda.AddDays(2))
+            .Should().BeTrue();
+    }
+
+    [Fact]
+    public void DeveExibir_CheckinEmD1_MoveD_SegundoDiaNaoExibeEmD2Original()
+    {
+        // Check-in na terça move D: quarta é só D+1 do novo ciclo.
+        CalculadoraLembretesCheckin.DeveExibir(
+                TipoLembrete.SegundoDia, Segunda.AddDays(1), null, Segunda.AddDays(2))
+            .Should().BeFalse();
+    }
+
+    [Fact]
+    public void DeveExibir_NuncaFezCheckin_DEhPrimeiroLogin()
+    {
+        CalculadoraLembretesCheckin.DeveExibir(TipoLembrete.Diario, null, Segunda, Segunda)
+            .Should().BeFalse();
+        CalculadoraLembretesCheckin.DeveExibir(
+                TipoLembrete.SegundoDia, null, Segunda, Segunda.AddDays(2))
+            .Should().BeTrue();
+    }
+
     private sealed class RelogioFake : TimeProvider
     {
         private readonly DateTimeOffset _agoraUtc;

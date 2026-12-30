@@ -4,4 +4,9 @@
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 	<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 	<uses-permission android:name="android.permission.INTERNET" />
+	<!-- Lembretes locais de check-in (Fase 6): notificação e reagendar após reiniciar/atualizar.
+	     Os receivers são declarados por atributo no código (LembreteReceiver/BootReceiver);
+	     o .NET Android gera as entradas deles no manifest a partir dos atributos. -->
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+	<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 </manifest>
