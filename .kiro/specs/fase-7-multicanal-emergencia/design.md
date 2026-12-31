@@ -1,6 +1,7 @@
 # Design Document
 
-> Decisões fechadas com Carlos em 2026-12-31 (tabela no requirements).
+> **Spec APROVADO por Carlos em 2026-12-31** (19:21 -03); decisões na
+> tabela do requirements.
 > Resumo: primeiro worker da API, rodando a regra reaproveitada do
 > `backup-original` — detecção diária 20h50 America/Sao_Paulo de quem está
 > há 48h sem check-in, heartbeat das últimas 24h suspende, aviso ao usuário
@@ -8,9 +9,8 @@
 > (Twilio) em paralelo ao contato, ligação Twilio só se os três falharem.
 > Tudo registrado numa tabela nova (V006) cuja unicidade por episódio é a
 > trava de idempotência. Sem credencial, o canal fica desativado e a API
-> sobe normal (RF-708.2). Única pendência: canais do aviso da camada 2
-> (RF-702.3) — o desenho abaixo assume a recomendação (e-mail + WhatsApp)
-> e muda numa linha se Carlos escolher diferente.
+> sobe normal (RF-708.2). Aviso da camada 2 ao usuário por **e-mail +
+> WhatsApp** (RF-702.3, decisão 7).
 
 ## Visão geral
 
@@ -51,8 +51,8 @@ acionamento/retorno): o que muda é destino + template, não o canal.
 - **Voz sempre:** no backup a ligação disparava junto com os outros canais;
   pela decisão 6 ela é só fallback (RF-703.2).
 - **Aviso ao usuário em 4 canais:** o backup mandava e-mail+WhatsApp+SMS+
-  ligação ao próprio usuário. Aqui os canais são a pendência do RF-702.3,
-  com recomendação e-mail+WhatsApp.
+  ligação ao próprio usuário. Aqui são só **e-mail + WhatsApp** (RF-702.3,
+  decisão 7 do Carlos).
 - **Bloqueio de 48h após `heartbeat_ativo`:** no backup, qualquer registro
   ativo nas últimas 48h tirava o usuário da detecção — inclusive um
   `heartbeat_ativo`, atrasando a reavaliação em ~2 dias. Aqui episódio
@@ -204,8 +204,8 @@ que a usa; implementação na Infrastructure):
 - WhatsApp fora da janela de 24h exige **template aprovado pela Meta** com
   variáveis posicionais — o texto aprovado lá e o do código têm que ser o
   mesmo; a task 7.2 registra nome/ID do template aprovado junto às
-  constantes. O aviso da camada 2 por WhatsApp (se a pendência fechar
-  assim) precisa do seu próprio template aprovado.
+  constantes. O aviso da camada 2 por WhatsApp (RF-702.3) precisa do seu
+  próprio template aprovado.
 - Ligação: TTS do Twilio lê o texto de voz do RF-706 duas vezes; sem menu
   interativo.
 

@@ -1,9 +1,11 @@
 # Requirements Document
 
-> **Status: decisões fechadas com Carlos em 2026-12-31; aguardando aprovação
-> final do spec antes de implementar** (regra do `docs/Cronograma.md`).
-> Sobrou **uma** pendência curta, marcada no RF-702.3 (canais do aviso ao
-> próprio usuário na camada 2). Nenhum provedor foi contratado por este spec.
+> **Status: APROVADO por Carlos em 2026-12-31** ("E-mail + WhatsApp pro
+> aviso ao usuário, spec aprovado", 19:21 -03). Todas as decisões estão
+> fechadas, incluindo os canais do aviso da camada 2 (RF-702.3: e-mail +
+> WhatsApp). Nenhum provedor foi contratado por este spec — contratar conta
+> Twilio, registrar número/template do WhatsApp e cadastrar credenciais na
+> VM são passos do Carlos, fora do código.
 >
 > Base: `dev-refatoracao` (`866990f`, Fase 6 mergeada via PR #338).
 > **Correção de rumo do Carlos (2026-12-31):** em vez do desenho inicial
@@ -24,6 +26,7 @@
 | 4 | Avisar o contato quando voltar | **Sim**, uma vez, pelos canais que funcionaram |
 | 5 | Textos | Aprovados literalmente (RF-706) |
 | 6 | Ligação de voz | **Só se e-mail, WhatsApp e SMS falharem os três**; TTS lendo duas vezes; até 2 tentativas espaçadas |
+| 7 | Canais do aviso da camada 2 (RF-702.3) | **E-mail + WhatsApp** ao próprio usuário (fechada na aprovação final, 2026-12-31 19:21 -03) |
 
 ## A regra reaproveitada do `backup-original` (conferida no código)
 
@@ -64,7 +67,7 @@ Adaptações declaradas para a base atual (a regra é a mesma; o terreno mudou):
   código era e-mail + WhatsApp/SMS/voz para o telefone do próprio usuário.
   Hoje não há push de servidor (Fase 6 é lembrete local no aparelho), mas o
   usuário tem e-mail e WhatsApp cadastrados (`usuarios.email/whatsapp`) —
-  canal real existe; quais usar é a pendência do RF-702.3.
+  canal real existe; Carlos fechou em **e-mail + WhatsApp** (RF-702.3).
 
 ## Como Fase 6 e Fase 7 se complementam (sem duplicar)
 
@@ -144,14 +147,11 @@ passar do limite sem dar sinal, para poder procurá-la.
    em 6h se não houver check-in, registrar o episódio como
    `aguardando_resposta` com o fim da janela, e não avisar de novo no mesmo
    episódio
-3. **PENDÊNCIA CURTA (Carlos): canais do aviso da camada 2.** Hoje o usuário
-   tem e-mail e WhatsApp cadastrados; não há push de servidor.
-   Recomendação: **e-mail + WhatsApp** (o e-mail é grátis; o WhatsApp é o
-   canal que a pessoa realmente lê; SMS/voz para o próprio usuário custam e
-   assustam sem ganho claro, e o lembrete local da Fase 6 já tocou no
-   aparelho). Alternativas: só e-mail (mais barato, mais fácil de ignorar);
-   e-mail+WhatsApp+SMS (como o código do backup, que ainda ligava).
-   Implementação da 7.5 espera esta escolha; o restante da fase não.
+3. **Canais do aviso da camada 2 (decisão 7, Carlos 2026-12-31):** o aviso
+   ao próprio usuário SHALL ir por **e-mail + WhatsApp** (os dois cadastrados
+   do usuário; não há push de servidor). Sem SMS nem ligação para o próprio
+   usuário — custam e assustam sem ganho claro, e o lembrete local da Fase 6
+   já tocou no aparelho.
 4. **Cancelamento na janela:** WHEN chega check-in do usuário dentro da
    janela de 6h THEN o episódio SHALL ser `cancelado` e o contato NÃO SHALL
    ser acionado. Heartbeat dentro da janela **não** cancela (regra do
@@ -235,8 +235,8 @@ passar do limite sem dar sinal, para poder procurá-la.
   emergência dele(a). Por favor, tente falar com {nome} ou verificar se
   está tudo bem."), sem pedir dado nenhum e sem menu — ligação pedindo tecla
   parece golpe. *Adaptação declarada a partir do texto aprovado.*
-- **Aviso da camada 2 ao usuário** (texto a aprovar junto com a pendência do
-  RF-702.3; proposta): assunto/mensagem "ProvaVida: não recebemos seu
+- **Aviso da camada 2 ao usuário** (e-mail + WhatsApp, RF-702.3; texto
+  proposto no spec aprovado): assunto/mensagem "ProvaVida: não recebemos seu
   check-in há mais de 48 horas. Se você está bem, abra o aplicativo e faça
   seu check-in. Se não fizer em 6 horas, avisaremos seu contato de
   emergência."
@@ -286,9 +286,9 @@ passar do limite sem dar sinal, para poder procurá-la.
   o rascunho ia direto ao contato.
 - Estados do episódio ganham nome e ciclo (`heartbeat_ativo` →
   `aguardando_resposta` → `cancelado`/`disparado`), reaproveitados do backup.
-- As 7 decisões pendentes foram fechadas (tabela no topo); restou só a
-  pendência curta dos canais da camada 2 (RF-702.3), que nasceu da troca de
-  regra.
+- Todas as decisões foram fechadas (tabela no topo), incluindo os canais
+  da camada 2 (RF-702.3: e-mail + WhatsApp), e o spec foi **aprovado por
+  Carlos em 2026-12-31**.
 - `docs/Cronograma.md` ajustado no mesmo commit: objetivo e item 7.5 não
   falam mais em "3º dia"/"D+3".
 

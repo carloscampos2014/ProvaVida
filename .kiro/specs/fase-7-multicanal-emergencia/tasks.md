@@ -7,9 +7,8 @@
 > então o contato é acionado. Provedor fechado: Twilio (WhatsApp/SMS/voz) +
 > Gmail SMTP (e-mail). Textos aprovados no RF-706.
 >
-> Pré-requisitos antes da 7.1: aprovação final deste spec pelo Carlos,
-> incluindo a pendência curta dos canais do aviso da camada 2 (RF-702.3 —
-> trava só a parte da camada 2 na 7.5). Contratar conta Twilio, registrar
+> Spec **APROVADO por Carlos em 2026-12-31** (19:21 -03), incluindo os
+> canais do aviso da camada 2 (RF-702.3: e-mail + WhatsApp). Contratar conta Twilio, registrar
 > número/template do WhatsApp e cadastrar credenciais na VM são passos do
 > Carlos, fora do código — nenhuma task abaixo contrata nada nem cria conta.
 >
@@ -77,7 +76,7 @@
       repetição (RF-704.1/704.2)
 - [ ] Serviço de episódios na Api.Application, máquina de estados do
       backup: camada 1 heartbeat 24h suspende (`heartbeat_ativo`, reavalia
-      todo dia); camada 2 avisa o usuário pelos canais da decisão RF-702.3
+      todo dia); camada 2 avisa o usuário por e-mail + WhatsApp (RF-702.3)
       e abre janela de 6h (`aguardando_resposta`); expiração com check-in na
       janela cancela (`cancelado`), heartbeat na janela não cancela; sem
       check-in aciona o contato (`disparado`)
