@@ -351,6 +351,131 @@ public class LembreteCheckinServiceTests
             .Should().BeTrue();
     }
 
+    // ── Lacunas fechadas na revisão de cobertura (task 6.4) ─────────────────
+
+    [Fact]
+    public void Constantes_TextosEHorariosSaoOsAprovados()
+    {
+        // RF-602.1 / RF-603.1: horários e textos aprovados por Carlos em
+        // 2026-12-30, literais — mudar aqui exige nova aprovação dele.
+        LembretesCheckinConstantes.HoraLembreteDiario.Should().Be(20);
+        LembretesCheckinConstantes.HoraLembreteSegundoDia.Should().Be(21);
+        LembretesCheckinConstantes.Titulo.Should().Be("ProvaVida");
+        LembretesCheckinConstantes.TextoLembreteDiario.Should().Be(
+            "Você ainda não fez seu check-in de hoje. Toque para confirmar que está tudo bem.");
+        LembretesCheckinConstantes.TextoLembreteSegundoDia.Should().Be(
+            "Faz 2 dias sem check-in. Faça o seu agora; se não fizer até amanhã, " +
+            "seu contato de emergência será avisado.");
+    }
+
+    [Fact]
+    public void Calcular_ExatamenteAs21hDoD2_Silencio()
+    {
+        var alarmes = CalculadoraLembretesCheckin.CalcularProximosAlarmes(
+            ultimoCheckin: Segunda,
+            primeiroLogin: null,
+            agoraLocal: Em(Segunda.AddDays(2), 21));
+
+        alarmes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void DeveExibir_SegundoDiaAtrasadoDepoisDoD2_Exibe()
+    {
+        // Alarme inexato pode disparar depois da meia-noite do D+2; o aviso
+        // do contato de emergência ainda deve aparecer (leitura da task 6.2).
+        CalculadoraLembretesCheckin.DeveExibir(
+                TipoLembrete.SegundoDia, Segunda, null, Segunda.AddDays(3))
+            .Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Recalcular_RelogioAvancou_RecalculaParaAs20hLocais()
+    {
+        // RF-607.3: relógio/fuso mudou; o próximo recálculo corrige os
+        // horários para 20h/21h locais do novo "agora".
+        var checkins = new[]
+        {
+            new Checkin { Id = Guid.NewGuid(), UsuarioId = UsuarioId, Data = Segunda }
+        };
+        _checkinRepository
+            .Setup(r => r.GetByUsuarioIdAsync(UsuarioId))
+            .ReturnsAsync(Result<IEnumerable<Checkin>>.Ok(checkins));
+
+        await CriarServico(Em(Segunda, 10)).RecalcularAsync(UsuarioId);
+        _agendador.UltimaLista.Should().Equal(
+            Diario(Segunda.AddDays(1)), SegundoDia(Segunda.AddDays(2)));
+
+        // Relógio adiantado para a manhã do dia seguinte, sem check-in novo.
+        await CriarServico(Em(Segunda.AddDays(1), 9)).RecalcularAsync(UsuarioId);
+        _agendador.UltimaLista.Should().Equal(
+            Diario(Segunda.AddDays(1)), SegundoDia(Segunda.AddDays(2)));
+    }
+
+    [Fact]
+    public async Task Recalcular_LeituraDeCheckinsFalha_MantemUltimoCheckinDoEstado()
+    {
+        _estadoStore.Estado = new EstadoLembretes
+        {
+            UsuarioId = UsuarioId,
+            UltimoCheckin = Segunda,
+            PrimeiroLogin = Segunda.AddDays(-30)
+        };
+        _checkinRepository
+            .Setup(r => r.GetByUsuarioIdAsync(UsuarioId))
+            .ReturnsAsync(Result<IEnumerable<Checkin>>.Fail("banco indisponível"));
+        var servico = CriarServico(Em(Segunda.AddDays(1), 10));
+
+        await servico.RecalcularAsync(UsuarioId);
+
+        _estadoStore.Estado.UltimoCheckin.Should().Be(Segunda);
+        _agendador.UltimaLista.Should().Equal(
+            Diario(Segunda.AddDays(1)), SegundoDia(Segunda.AddDays(2)));
+    }
+
+    [Fact]
+    public async Task Recalcular_AgendadorLanca_NaoPropagaExcecao()
+    {
+        // Best-effort (design, "Pontos de chamada"): falha de lembrete nunca
+        // bloqueia login, check-in ou abertura do app.
+        _checkinRepository
+            .Setup(r => r.GetByUsuarioIdAsync(UsuarioId))
+            .ReturnsAsync(Result<IEnumerable<Checkin>>.Ok(Array.Empty<Checkin>()));
+        var agendador = new Mock<IAgendadorLembretes>();
+        agendador
+            .Setup(a => a.AgendarAsync(It.IsAny<IReadOnlyList<LembreteAgendado>>()))
+            .ThrowsAsync(new InvalidOperationException("AlarmManager indisponível"));
+        var servico = new LembreteCheckinService(
+            _checkinRepository.Object,
+            _estadoStore,
+            agendador.Object,
+            new RelogioFake(Em(Segunda, 10)),
+            NullLogger<LembreteCheckinService>.Instance);
+
+        var acao = () => servico.RecalcularAsync(UsuarioId);
+
+        await acao.Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task Cancelar_AgendadorLanca_NaoPropagaExcecao()
+    {
+        var agendador = new Mock<IAgendadorLembretes>();
+        agendador
+            .Setup(a => a.CancelarTodosAsync())
+            .ThrowsAsync(new InvalidOperationException("AlarmManager indisponível"));
+        var servico = new LembreteCheckinService(
+            _checkinRepository.Object,
+            _estadoStore,
+            agendador.Object,
+            new RelogioFake(Em(Segunda, 10)),
+            NullLogger<LembreteCheckinService>.Instance);
+
+        var acao = () => servico.CancelarAsync(apagarEstado: true);
+
+        await acao.Should().NotThrowAsync();
+    }
+
     private sealed class RelogioFake : TimeProvider
     {
         private readonly DateTimeOffset _agoraUtc;

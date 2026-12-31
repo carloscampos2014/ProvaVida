@@ -51,13 +51,39 @@
 
 ## 6.4 — Testes finais + roteiro em aparelho real
 
-- [ ] Revisar cobertura das regras (RF-601 a RF-607) e fechar lacunas
-- [ ] Roteiro manual no Redmi Note 12 do Carlos, com horários adiantados para
-      teste se necessário (build de teste ou ajuste temporário declarado):
-      permissão concedida e negada; lembrete 20h sem check-in; com check-in não
-      toca; lembrete 21h do D+2; toque abre o check-in; app fechado; reboot do
-      aparelho; logoff cancela; atraso real do alarme inexato no HyperOS
-- [ ] Registrar o resultado do roteiro (inclusive atraso observado) antes de
-      considerar a fase pronta; se o HyperOS segurar o alarme, decidir com
-      Carlos a orientação de bateria/permissão
+- [x] Revisar cobertura das regras (RF-601 a RF-607) e fechar lacunas
+      (revisão de 2026-12-30; matriz abaixo; 7 testes novos em
+      `LembreteCheckinServiceTests`: textos/horários literais aprovados,
+      fronteira exata das 21h do D+2, lembrete do segundo dia atrasado,
+      recálculo após mudança de relógio (RF-607.3), leitura de check-ins
+      falhando mantém o estado, e best-effort quando o agendador lança)
+- [x] Roteiro manual no Redmi Note 12 do Carlos registrado em
+      `roteiro-manual-redmi.md` (nesta pasta), com o atalho do relógio
+      adiantado e seus cuidados: permissão concedida e negada; lembrete 20h
+      sem check-in; com check-in não toca; lembrete 21h do D+2; toque abre o
+      check-in; app fechado; reboot do aparelho; logoff cancela; atraso real
+      do alarme inexato no HyperOS
+- [ ] **Executar o roteiro no aparelho (Carlos)** e registrar o resultado
+      (inclusive atraso observado) antes de considerar a fase pronta; se o
+      HyperOS segurar o alarme, decidir com Carlos a orientação de
+      bateria/permissão
 - **Aceite:** roteiro executado e registrado; fase só fecha com o teste dele
+
+### Matriz de cobertura RF × prova (revisão da 6.4)
+
+| RF | Coberto por teste automatizado | Só o aparelho prova |
+|---|---|---|
+| RF-601.1 login agenda | `AuthMobileServiceTests` (login agenda; inválido não) | — |
+| RF-601.2 abertura logado recalcula | idempotência do recálculo (`LembreteCheckinServiceTests`) | gatilho no `App.OnStart` (MAUI, fora do CI) |
+| RF-601.3 sem logado, sem lembrete | cancelamento sem apagar estado | gatilho no `App.OnStart` |
+| RF-601.4 boot/atualização reagenda | cálculo a partir do estado salvo | `BootReceiver` no aparelho |
+| RF-602.1/602.2 20h exibe/não exibe | matriz de cálculo + `DeveExibir` + textos literais | exibição real da notificação |
+| RF-602.3 disparo reagenda o próximo | cálculo do próximo alarme | `LembreteReceiver` com app fechado |
+| RF-602.4 toque abre check-in | — | toque real na notificação |
+| RF-603 21h do D+2 e silêncio | matriz completa, incl. fronteiras e atraso | exibição real |
+| RF-604 check-in/sync reagenda | `CheckinMobileServiceTests`, `SyncServiceLembretesTests` | — |
+| RF-605 logoff/exclusão/troca de conta | `LogoffServiceTests`, `ExcluirContaMobileServiceTests`, troca de usuário | — |
+| RF-606 permissão | flag de aviso único no estado (troca de usuário limpa) | pedido/explicação/aviso no Android |
+| RF-607.1 sem duplicar | recálculo idempotente | request codes fixos no `AlarmManager` |
+| RF-607.2 sem rede | desenho local (sem chamada de rede no caminho) | disparo em modo avião (opcional no roteiro) |
+| RF-607.3 relógio mudou | recálculo corrige para 20h/21h locais | — |
