@@ -111,6 +111,29 @@ else
         string.Join(", ", smsFaltantes) + ".");
 }
 
+// Canal de ligação de emergência (Fase 7, task 7.4): Twilio voz, só
+// fallback quando e-mail + WhatsApp + SMS falham os três (RF-703.2);
+// sem TWILIO_* completo, canal desativado sem derrubar a API (RF-708.2)
+var ligacaoOptions = LigacaoEmergenciaOptions.FromEnvironment(out var ligacaoFaltantes);
+if (ligacaoOptions is not null)
+{
+    builder.Services.AddSingleton<ILigacaoEmergenciaService>(sp =>
+        new TwilioLigacaoEmergenciaService(
+            ligacaoOptions,
+            new TwilioTransporteLigacao(
+                ligacaoOptions,
+                new HttpClient { Timeout = Timeout.InfiniteTimeSpan }),
+            sp.GetRequiredService<ILogger<TwilioLigacaoEmergenciaService>>()));
+}
+else
+{
+    builder.Services.AddSingleton<ILigacaoEmergenciaService, LigacaoEmergenciaDesativadoService>();
+    // Só os nomes das variáveis faltantes, nunca valores
+    Console.WriteLine(
+        "Canal de ligação de emergência desativado: faltam " +
+        string.Join(", ", ligacaoFaltantes) + ".");
+}
+
 // JWT Bearer — lê de env var com fallback para Jwt:Secret na configuração
 var jwtSecret =
     Environment.GetEnvironmentVariable("JWT_SECRET")

@@ -65,13 +65,19 @@
 
 ## 7.4 — Integração ligação de voz (Twilio, só fallback)
 
-- [ ] `ILigacaoEmergenciaService` + implementação desativada, mesmo padrão
-- [ ] Implementação Twilio: TTS com o texto de voz do RF-706 lido duas
+- [x] `ILigacaoEmergenciaService` + implementação desativada, mesmo padrão
+- [x] Implementação Twilio: TTS com o texto de voz do RF-706 lido duas
       vezes, sem menu interativo; resultado distingue atendida / não
       atendida (incl. caixa postal) / falha do provedor
-- [ ] Até 2 tentativas espaçadas por acionamento (RF-703.2) — o agendamento
+  - Leitura declarada (7.4): TwiML inline (`Say` pt-BR, `loop="2"`, nome
+    escapado como XML), sem SDK (API HTTP Calls, HttpClient da BCL);
+    desfecho por consulta periódica da ligação até estado final, com
+    `MachineDetection=DetectMessageEnd` para a caixa postal gravar a
+    mensagem e `answered_by` distinguir pessoa de caixa postal/fax sem
+    webhook; remetente por `TWILIO_VOICE_FROM`
+- [x] Até 2 tentativas espaçadas por acionamento (RF-703.2) — o agendamento
       da 2ª é da 7.5; aqui, a chamada em si e seu resultado tipado
-- [ ] Testes com fake: atendida, não atendida, falha, canal desativado
+- [x] Testes com fake: atendida, não atendida, falha, canal desativado
 - **Aceite:** Build & Test verde; nenhuma ligação real em teste
 
 ## 7.5 — Worker de episódios (regra do backup-original)
