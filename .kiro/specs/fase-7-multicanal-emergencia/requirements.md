@@ -1,348 +1,316 @@
 # Requirements Document
 
-> **Status: RASCUNHO para revisão do Carlos (2026-12-31).** Nenhuma
-> implementação começa antes da aprovação deste spec (regra do
-> `docs/Cronograma.md`). As decisões em aberto estão marcadas
-> **DECISÃO PENDENTE** com opções e recomendação — nenhuma foi tomada por ele.
+> **Status: decisões fechadas com Carlos em 2026-12-31; aguardando aprovação
+> final do spec antes de implementar** (regra do `docs/Cronograma.md`).
+> Sobrou **uma** pendência curta, marcada no RF-702.3 (canais do aviso ao
+> próprio usuário na camada 2). Nenhum provedor foi contratado por este spec.
 >
-> Base: `dev-refatoracao` (`866990f`, já com a Fase 6 mergeada via PR #338).
-> A Fase 7 é a primeira em que o **servidor** age sozinho: até aqui, quem
-> avisava era o aparelho (lembretes locais 20h/21h da Fase 6). Agora a API
-> ganha o primeiro worker e passa a falar com terceiros (o contato de
-> emergência), com provedor pago e custo por acionamento. É a rede de
-> segurança de verdade do produto: se o celular estiver desligado, sem
-> bateria ou com o app forçado a parar, os lembretes locais não tocam — mas o
-> servidor continua contando os dias sem check-in no banco.
+> Base: `dev-refatoracao` (`866990f`, Fase 6 mergeada via PR #338).
+> **Correção de rumo do Carlos (2026-12-31):** em vez do desenho inicial
+> "acionar no 3º dia às 09h", reaproveitar a **regra já implementada na
+> branch `backup-original`** — detecção diária, 48h sem check-in, heartbeat
+> suspende, janela de graça de 6h, só então o contato é acionado. A regra
+> foi conferida no código dessa branch (arquivos citados abaixo); o que
+> muda em relação ao rascunho e o que do backup **não** é reaproveitado está
+> declarado no fim deste documento e no design.
 
-## Introduction
+## Decisões fechadas (Carlos, 2026-12-31)
 
-Regra de produto (`docs/ProvaVida.md`, `docs/Arquitetura.md` §9–§10):
+| # | Decisão | Escolha |
+|---|---|---|
+| 1 | Provedor | **Twilio** (WhatsApp+SMS+voz) + **Gmail SMTP** (e-mail), como `docs/Arquitetura.md` §10 já desenha |
+| 2+7 | Horário e heartbeat | **Regra do `backup-original`** (abaixo): detecção 20h50 de Brasília, 48h sem check-in, heartbeat das últimas 24h suspende, janela de graça de 6h |
+| 3 | Repetir nos dias seguintes | **Uma vez por episódio**; repete só se nenhum canal entregou |
+| 4 | Avisar o contato quando voltar | **Sim**, uma vez, pelos canais que funcionaram |
+| 5 | Textos | Aprovados literalmente (RF-706) |
+| 6 | Ligação de voz | **Só se e-mail, WhatsApp e SMS falharem os três**; TTS lendo duas vezes; até 2 tentativas espaçadas |
 
-- Sem check-in até as 20h do dia → lembrete local no aparelho (Fase 6).
-- Segundo dia sem check-in, 21h → lembrete local de novo (Fase 6), avisando
-  que o contato será acionado no dia seguinte.
-- **Terceiro dia sem check-in → o servidor aciona o contato de emergência**
-  por e-mail, WhatsApp e SMS **em paralelo**; se os três falharem, ligação de
-  voz como fallback (esta fase).
+## A regra reaproveitada do `backup-original` (conferida no código)
 
-Contexto técnico verificado na base `dev-refatoracao` (`866990f`):
+Fonte: `src/ProvaVida.Application/UseCases/VerificarInatividade/VerificarInatividadeUseCase.cs`,
+`src/ProvaVida.Infrastructure/Jobs/DispararAlertaJob.cs`,
+`src/ProvaVida.Domain/Entities/NotificacaoEmergencia.cs` e o registro de
+jobs em `src/ProvaVida.Api/Program.cs` da branch `backup-original`:
 
-- `usuarios` já guarda o contato de emergência completo
-  (`contato_emergencia_nome/email/whatsapp`, todos `NOT NULL`, editáveis desde
-  a Fase 5). Não falta dado — falta quem envie.
-- `checkins.data` é a **data local do aparelho** (unicidade
-  `(usuario_id, data)`), e o check-in pode nascer **offline** e só chegar ao
-  servidor no sync seguinte (a cada 1h com internet). O servidor só conhece o
-  que já sincronizou.
-- `heartbeats` registra o último sinal do aparelho (a cada 3h com internet),
-  sem nenhuma decisão ainda sobre ele valer como prova de vida.
-- A API **não tem worker nenhum** hoje: `Program.cs` só registra
-  repositórios, serviços de comando e controllers. Migrations da API até
-  **V005** (heartbeats); a próxima livre é a **V006**.
-- Segredos seguem o padrão de variáveis de ambiente (`DB_CONNECTION_STRING`,
-  `JWT_SECRET`); `docs/Arquitetura.md` §10 já nomeia os secrets de notificação
-  (`TWILIO_*`, `EMAIL_*`, injetados na VM via `/etc/provavida/env`, nunca no
-  repositório) e afirma que já estão cadastrados — **a confirmar na revisão**,
-  porque cadastrar secret não é o mesmo que ter conta/provedor contratado.
-- A API roda numa VM Oracle de **951 MB** de RAM, instância única, dividindo
-  espaço com outros serviços. O worker tem que ser leve: acordar, consultar,
-  enviar, dormir.
+1. **Detecção diária às 23h50 UTC = 20h50 America/Sao_Paulo**: usuários há
+   **48h sem check-in** (`HorasInatividade = 48`), incluindo quem nunca fez
+   check-in.
+2. **Camada 1 — heartbeat:** sinal do aparelho nas últimas **24h**
+   (`HorasHeartbeat = 24`) **suspende** o alerta (status `heartbeat_ativo`).
+3. **Camada 2 — aviso + janela de graça:** sem heartbeat recente, o servidor
+   avisa o **próprio usuário** e abre janela de **6h**
+   (`HorasJanelaGraca = 6`, status `aguardando_resposta`).
+4. **Disparo:** job periódico verifica janelas expiradas; **só check-in
+   dentro da janela cancela** (heartbeat não basta nessa etapa — comentário
+   explícito no código do backup); senão dispara e-mail+WhatsApp+SMS ao
+   contato de emergência (status `disparado`), sem reenviar no mesmo ciclo.
+
+Adaptações declaradas para a base atual (a regra é a mesma; o terreno mudou):
+
+- **48h por data, não por hora do check-in:** hoje `checkins.data` é a data
+  local do aparelho (sem hora do check-in; `criado_em` é quando chegou ao
+  servidor). Elegível na detecção das 20h50 = último check-in conhecido com
+  data **até anteontem** (sem check-in ontem nem hoje), ou conta criada há
+  48h+ sem nenhum check-in. Na prática o acionamento cai entre ~48h e ~72h
+  depois do último check-in, conforme a hora em que ele foi feito — limite
+  declarado, coerente com a noção de dia do resto do produto.
+- **Ligação vira fallback de verdade:** no backup a voz disparava sempre,
+  junto com os outros três canais. Pela decisão 6, agora ela só entra se os
+  três falharem. Isso é mudança deliberada, não reaproveitamento.
+- **Sem Hangfire:** a API atual não tem Hangfire; reaproveitar a regra não
+  obriga reaproveitar a biblioteca. Design usa `BackgroundService` próprio
+  (justificativa no design).
+- **Camada 2 sem push:** nos docs do backup o aviso ao usuário era push; no
+  código era e-mail + WhatsApp/SMS/voz para o telefone do próprio usuário.
+  Hoje não há push de servidor (Fase 6 é lembrete local no aparelho), mas o
+  usuário tem e-mail e WhatsApp cadastrados (`usuarios.email/whatsapp`) —
+  canal real existe; quais usar é a pendência do RF-702.3.
+
+## Como Fase 6 e Fase 7 se complementam (sem duplicar)
+
+Exemplo: último check-in segunda.
+
+- Terça 20h e quarta 20h/21h: **lembretes locais** no aparelho (Fase 6) —
+  funcionam mesmo sem internet, não funcionam com celular desligado/app
+  parado à força.
+- Quarta 20h50: **detecção do servidor** (esta fase). Se houve heartbeat nas
+  últimas 24h, suspende e reavalia no dia seguinte. Se não houve, avisa o
+  usuário (camada 2) e abre a janela de 6h.
+- Quinta ~02h50–03h: janela expirada sem check-in → **aciona o contato**.
+
+Ou seja: o aparelho tenta primeiro (barato, local); o servidor é a rede de
+segurança quando o aparelho não pode ou a pessoa não responde. O aviso da
+camada 2 pode coincidir em horário com o lembrete local das 21h de quarta —
+são canais diferentes (notificação no aparelho × e-mail/WhatsApp) dizendo a
+mesma coisa com urgência maior ("seu contato será avisado em 6h"); declarado
+como reforço intencional, não duplicidade acidental. O texto da camada 2
+deixa isso explícito.
 
 ## Definições
 
 - **D** = data do último check-in **conhecido pelo servidor** (maior
-  `checkins.data` do usuário). É a mesma noção de D da Fase 6, com uma
-  diferença honesta: lá D era o último check-in **do aparelho**; aqui é o
-  último que **chegou ao servidor**. Um check-in feito offline e ainda não
-  sincronizado não move o D do servidor (ver risco de falso alarme, RF-701.4).
-- **Episódio** = o período contínuo sem check-in que começa depois de D. Um
-  episódio é identificado por `(usuario_id, D)`: se o usuário volta a fazer
-  check-in, o episódio fecha; se some de novo, é outro episódio, com outro D.
-  É a chave da idempotência (RF-704).
-- **Acionamento** = o conjunto de tentativas (e-mail + WhatsApp + SMS, e a
-  ligação se for o caso) disparado para o contato de emergência num episódio.
-- **Nunca fez check-in:** sem nenhum `checkins` do usuário, D = data de
-  criação da conta (`usuarios.criado_em`, convertida para o fuso do
-  acionamento). Assim, conta nova abandonada também aciona o contato no
-  terceiro dia — coerente com a Fase 6, onde D = primeiro login no aparelho.
-  Leitura declarada; se Carlos preferir só acionar quem já fez ao menos um
-  check-in, é uma linha no critério de elegibilidade.
-- Exemplo com o desenho recomendado: último check-in segunda (D); terça 20h
-  lembrete local; quarta 20h e 21h lembretes locais; **quinta no horário do
-  acionamento (DECISÃO PENDENTE 2), sem check-in em terça, quarta e quinta
-  até lá, o contato é acionado**.
+  `checkins.data`); sem nenhum check-in, D = data de criação da conta.
+  Check-in offline ainda não sincronizado não move o D do servidor.
+- **Episódio** = período contínuo sem check-in depois de D, identificado por
+  `(usuario_id, D)`. Check-in novo fecha o episódio; sumir de novo é outro
+  episódio. É a chave da idempotência (RF-704).
+- **Estados do episódio** (nomes do backup): `heartbeat_ativo` (suspenso),
+  `aguardando_resposta` (janela de graça aberta), `cancelado` (check-in na
+  janela), `disparado` (contato acionado).
 
 ## Requirements
 
-### RF-701 — Elegibilidade do acionamento (D+3)
+### RF-701 — Detecção diária e elegibilidade (48h)
 
 **User Story:** Como contato de emergência, quero ser avisado quando a pessoa
 passar do limite sem dar sinal, para poder procurá-la.
 
 #### Acceptance Criteria
 
-1. WHEN chega o horário do acionamento em **D+3** (DECISÃO PENDENTE 2) e não
-   há check-in conhecido em D+1, D+2 nem D+3 THEN o servidor SHALL acionar o
-   contato de emergência do usuário
-2. WHEN há check-in conhecido em qualquer dia depois de D THEN nenhum
-   acionamento SHALL ocorrer por aquele episódio
-3. WHEN o usuário nunca fez check-in THEN D SHALL ser a data de criação da
-   conta, e o acionamento ocorre em D+3 do mesmo jeito
-4. **Risco de falso alarme (declarado, não escondido):** check-in feito
-   offline e ainda não sincronizado não é conhecido pelo servidor. Se o
-   aparelho ficar sem internet por 3 dias mas a pessoa estiver fazendo
-   check-in offline todo dia, o contato **será acionado mesmo assim**. É o
-   preço de o servidor não ter como distinguir "sem internet" de "sem a
-   pessoa" — e, para um app de prova de vida, errar avisando é melhor que
-   errar calando. Mitigações no desenho: o texto da mensagem diz "não fez
-   check-in **que chegou até nós**" (DECISÃO PENDENTE 5) e o aviso de retorno
-   (DECISÃO PENDENTE 4) desfaz o susto quando o sync chegar.
-5. WHEN a conta foi excluída THEN nenhum acionamento SHALL ocorrer (o usuário
-   some da consulta junto com checkins e notificações, por cascade)
+1. WHEN chega a detecção diária (20h50 America/Sao_Paulo) e o usuário está
+   sem check-in conhecido ontem e hoje (D até anteontem) THEN o episódio
+   SHALL entrar em avaliação (camadas 1–2, RF-702)
+2. WHEN o usuário nunca fez check-in e a conta tem 48h ou mais THEN o mesmo
+   SHALL valer, com D = data de criação da conta
+3. WHEN há check-in conhecido ontem ou hoje THEN nenhum episódio SHALL ser
+   aberto nem avaliado
+4. **Risco de falso alarme (declarado):** check-in feito offline e não
+   sincronizado não é conhecido do servidor. Aparelho sem internet por 2+
+   dias com check-in offline diário **aciona o contato mesmo assim** — o
+   servidor não distingue "sem internet" de "sem a pessoa", e errar avisando
+   é melhor que errar calando. Mitigações: camada 1 (heartbeat exige
+   internet, então aparelho offline não suspende — o falso alarme continua
+   possível), texto honesto (RF-706) e aviso de retorno (RF-705) desfazendo
+   o susto quando o sync chegar.
+5. WHEN a conta foi excluída THEN nenhum episódio/acionamento SHALL ocorrer
+   (cascade apaga checkins e notificações junto)
+6. WHEN a API estava fora do ar no horário da detecção THEN ao voltar ela
+   SHALL rodar a detecção do dia (janela de recuperação, design) — episódio
+   não se perde por reinício/deploy
 
-### RF-702 — Canais em paralelo e fallback de ligação
-
-#### Acceptance Criteria
-
-1. WHEN um acionamento dispara THEN e-mail, WhatsApp e SMS SHALL ser enviados
-   **em paralelo** ao contato de emergência (não são tentativas sequenciais —
-   `docs/Arquitetura.md` §9), cada um com o template do seu canal
-   (DECISÃO PENDENTE 5)
-2. WHEN **os três** canais falham (erro do provedor, número/e-mail inválido,
-   timeout) THEN o servidor SHALL ligar para o WhatsApp do contato
-   (DECISÃO PENDENTE 6)
-3. WHEN ao menos um canal confirma envio THEN nenhuma ligação SHALL ser feita
-   por esse acionamento — *leitura declarada*: "confirmar envio" é o provedor
-   aceitar a mensagem, não a pessoa ler. Esperar leitura/entrega de verdade
-   exigiria webhook de status de cada provedor e atrasaria a ligação em
-   horas; se Carlos quiser esse critério, é a DECISÃO PENDENTE 6 que muda.
-4. WHEN um canal falha e os outros não THEN a falha SHALL ficar registrada
-   (RF-705) e nenhum reenvio automático SHALL ocorrer fora do fallback —
-   repetir mensagem que já chegou por outro canal só assusta o contato duas
-   vezes. *Leitura declarada.*
-5. WHEN o contato não tem WhatsApp no aparelho (número só de SMS/voz) THEN o
-   canal WhatsApp falha, os outros seguem, e a ligação de fallback usa o
-   mesmo número
-
-### RF-703 — Dias seguintes ao acionamento
-
-> Depende da **DECISÃO PENDENTE 3** (acionar uma vez por episódio vs repetir).
-> O desenho recomendado é **uma vez por episódio**, com repetição apenas se
-> todos os canais — incluindo a ligação — falharem.
+### RF-702 — As três camadas
 
 #### Acceptance Criteria
 
-1. WHEN o contato já foi acionado num episódio THEN nenhum novo acionamento
-   SHALL ocorrer pelo mesmo episódio enquanto não houver check-in novo
-   (desenho recomendado; alternativa na DECISÃO PENDENTE 3)
-2. WHEN todos os canais e a ligação falharam num acionamento THEN o servidor
-   SHALL tentar de novo no dia seguinte, no mesmo horário, até conseguir ao
-   menos um canal ou o usuário fazer check-in — contato inalcançável num dia
-   pode estar alcançável no outro. *Leitura declarada.*
-3. WHEN o usuário faz check-in depois do acionamento THEN o episódio fecha e
-   o próximo sumiço é um episódio novo, com acionamento próprio
+1. **Camada 1:** WHEN há heartbeat nas últimas 24h THEN o episódio SHALL
+   ficar `heartbeat_ativo` (suspenso), sem aviso ao usuário nem ao contato,
+   e SHALL ser reavaliado na detecção do dia seguinte — heartbeat parando de
+   vir faz o episódio andar para a camada 2 no dia seguinte. *Leitura
+   declarada:* no backup, o registro `heartbeat_ativo` bloqueava reavaliação
+   por 48h; aqui a reavaliação é diária, para não atrasar 2 dias um episódio
+   em que o aparelho morreu logo depois do último heartbeat.
+2. **Camada 2:** WHEN não há heartbeat nas últimas 24h THEN o servidor SHALL
+   avisar o **próprio usuário** de que o contato de emergência será acionado
+   em 6h se não houver check-in, registrar o episódio como
+   `aguardando_resposta` com o fim da janela, e não avisar de novo no mesmo
+   episódio
+3. **PENDÊNCIA CURTA (Carlos): canais do aviso da camada 2.** Hoje o usuário
+   tem e-mail e WhatsApp cadastrados; não há push de servidor.
+   Recomendação: **e-mail + WhatsApp** (o e-mail é grátis; o WhatsApp é o
+   canal que a pessoa realmente lê; SMS/voz para o próprio usuário custam e
+   assustam sem ganho claro, e o lembrete local da Fase 6 já tocou no
+   aparelho). Alternativas: só e-mail (mais barato, mais fácil de ignorar);
+   e-mail+WhatsApp+SMS (como o código do backup, que ainda ligava).
+   Implementação da 7.5 espera esta escolha; o restante da fase não.
+4. **Cancelamento na janela:** WHEN chega check-in do usuário dentro da
+   janela de 6h THEN o episódio SHALL ser `cancelado` e o contato NÃO SHALL
+   ser acionado. Heartbeat dentro da janela **não** cancela (regra do
+   backup: só check-in confirma a pessoa).
+5. **Camada 3:** WHEN a janela expira sem check-in THEN o servidor SHALL
+   acionar o contato de emergência (RF-703) e marcar o episódio `disparado`
 
-### RF-704 — Idempotência: nunca acionar duas vezes pelo mesmo episódio
-
-#### Acceptance Criteria
-
-1. WHEN o worker roda mais de uma vez no mesmo dia (reinício da API, janela
-   de recuperação, deploy) THEN SHALL existir no máximo **um acionamento por
-   episódio** — a trava é a unicidade `(usuario_id, data_ultimo_checkin)` na
-   tabela de notificações (design), não a memória do processo
-2. WHEN a API cai no meio de um acionamento (alguns canais enviados, outros
-   não) THEN ao voltar ela SHALL completar só o que falta, sem reenviar o que
-   já foi registrado como enviado
-3. WHEN dois ciclos do worker se sobrepõem THEN o segundo SHALL enxergar o
-   acionamento já registrado e não duplicar (instância única na VM, mas o
-   desenho não depende disso)
-
-### RF-705 — Registro histórico de cada tentativa
-
-#### Acceptance Criteria
-
-1. WHEN qualquer tentativa de envio acontece (cada canal, cada ligação, cada
-   repetição) THEN SHALL ficar registrada: usuário, episódio (D), canal,
-   destino, instante, resultado (enviado/falhou), identificador do provedor
-   quando houver e motivo da falha quando houver
-2. WHEN o painel administrativo (Fase 8) consultar o histórico THEN ele SHALL
-   conseguir listar acionamentos por usuário e por período a partir desse
-   registro, sem depender de log de arquivo
-3. O registro SHALL NOT guardar o corpo integral da mensagem com dados além
-   do necessário — template + parâmetros bastam para reconstruir o que foi
-   dito. *Leitura declarada (minimização de dado pessoal de terceiro).*
-
-### RF-706 — Aviso de retorno (usuário voltou)
-
-> Depende da **DECISÃO PENDENTE 4**. Desenho recomendado: **avisar sim**, uma
-> vez, pelos canais que funcionaram no acionamento.
+### RF-703 — Acionamento do contato: canais em paralelo e fallback
 
 #### Acceptance Criteria
 
-1. WHEN o usuário faz check-in (e ele chega ao servidor) depois de o contato
-   ter sido acionado num episódio THEN o servidor SHALL enviar ao contato um
-   aviso de que a pessoa voltou a fazer check-in, uma única vez por episódio
+1. WHEN o acionamento dispara THEN e-mail (Gmail SMTP), WhatsApp (Twilio) e
+   SMS (Twilio) SHALL ser enviados **em paralelo** ao contato, cada um com o
+   texto aprovado do seu canal (RF-706)
+2. WHEN **os três** falham (erro do provedor, destino inválido, timeout,
+   canal desativado por falta de credencial) THEN o servidor SHALL ligar
+   para o WhatsApp do contato (Twilio voz), TTS lendo a mensagem duas vezes,
+   até **2 tentativas espaçadas** (sugerido 30 min) se não atender; caixa
+   postal conta como não atendida para a segunda tentativa, podendo deixar a
+   mensagem nela
+3. WHEN ao menos um canal confirma envio THEN nenhuma ligação SHALL ser
+   feita. *Leitura declarada:* "confirmar" = provedor aceitou a mensagem,
+   não a pessoa leu (esperar leitura exigiria webhook de status e atrasaria
+   a ligação em horas)
+4. WHEN um canal falha e os outros não THEN a falha fica registrada
+   (RF-704) e nenhum reenvio SHALL ocorrer fora do fallback — repetir por
+   outro canal só assusta o contato duas vezes
+5. WHEN o contato não tem WhatsApp no aparelho THEN esse canal falha, os
+   demais seguem, e a ligação usa o mesmo número
+
+### RF-704 — Uma vez por episódio, idempotência e registro
+
+#### Acceptance Criteria
+
+1. WHEN o contato já foi acionado num episódio com ao menos um canal
+   entregue THEN nenhum novo acionamento SHALL ocorrer pelo mesmo episódio
+   (decisão 3), mesmo com o worker rodando de novo, API reiniciando ou
+   deploy no meio
+2. WHEN **nenhum** canal entregou (incluindo as 2 tentativas de ligação)
+   THEN o servidor SHALL tentar de novo na detecção do dia seguinte, até
+   entregar ao menos um canal ou o usuário fazer check-in — contato
+   inalcançável num dia pode estar alcançável no outro
+3. A trava de idempotência SHALL ser a unicidade no banco por episódio
+   (design), não a memória do processo; cair no meio de um acionamento e
+   voltar SHALL completar só o que falta, sem reenviar canal já registrado
+   como enviado
+4. WHEN qualquer tentativa acontece (aviso da camada 2, cada canal do
+   acionamento, cada ligação, cada repetição, aviso de retorno) THEN SHALL
+   ficar registrada: usuário, episódio (D), tipo, canal, destino, instante,
+   resultado, id do provedor quando houver, motivo da falha quando houver —
+   base do histórico da Fase 8, sem depender de log
+5. O registro SHALL NOT guardar o corpo integral da mensagem — template +
+   parâmetros reconstroem o texto (minimização de dado de terceiro)
+
+### RF-705 — Aviso de retorno (usuário voltou)
+
+#### Acceptance Criteria
+
+1. WHEN chega check-in do usuário depois de o contato ter sido acionado num
+   episódio THEN o servidor SHALL enviar ao contato o aviso de retorno
+   (RF-706), **uma única vez** por episódio
 2. WHEN nenhum acionamento tinha ocorrido THEN nenhum aviso de retorno SHALL
    ser enviado — check-in normal não gera mensagem para o contato
-3. O aviso de retorno SHALL usar só os canais que confirmaram envio no
-   acionamento (não insistir no canal que falhou)
+3. O aviso SHALL usar só os canais que confirmaram envio no acionamento
+
+### RF-706 — Textos aprovados (Carlos, 2026-12-31, literais)
+
+- **WhatsApp/SMS ao contato:** "ProvaVida: {nome} não faz check-in há mais
+  de 48 horas e não respondeu aos lembretes do aplicativo. Você é o contato
+  de emergência dele(a). Por favor, tente falar com {nome} ou verificar se
+  está tudo bem."
+- **E-mail ao contato:** assunto "ProvaVida — {nome} está há mais de 48
+  horas sem fazer check-in"; corpo explicando o que é o ProvaVida, desde
+  quando não chega check-in ao servidor (data de D), e pedindo
+  contato/verificação.
+- **Aviso de retorno:** "ProvaVida: {nome} voltou a fazer check-in hoje
+  ({data}). Obrigado por estar por perto."
+- **Ligação (TTS, lida duas vezes):** mesma mensagem curta do WhatsApp/SMS,
+  adaptada para voz ("Aqui é o ProvaVida, aplicativo de prova de vida.
+  {nome} não faz check-in há mais de 48 horas e você é o contato de
+  emergência dele(a). Por favor, tente falar com {nome} ou verificar se
+  está tudo bem."), sem pedir dado nenhum e sem menu — ligação pedindo tecla
+  parece golpe. *Adaptação declarada a partir do texto aprovado.*
+- **Aviso da camada 2 ao usuário** (texto a aprovar junto com a pendência do
+  RF-702.3; proposta): assunto/mensagem "ProvaVida: não recebemos seu
+  check-in há mais de 48 horas. Se você está bem, abra o aplicativo e faça
+  seu check-in. Se não fizer em 6 horas, avisaremos seu contato de
+  emergência."
+- Nota de tom: a mensagem fala de uma pessoa possivelmente em emergência
+  para um terceiro que talvez nunca tenha ouvido falar do app. Nada de
+  linguagem de cobrança ou marketing; quem somos, o fato, o pedido.
 
 ### RF-707 — Contato desatualizado e dados inválidos
 
-#### Acceptance Criteria
-
-1. WHEN o e-mail ou o WhatsApp do contato é inválido para o provedor THEN
-   aquele canal falha, fica registrado, e os demais seguem (RF-702.4)
-2. O sistema SHALL NOT tentar adivinhar/corrigir dado do contato nem procurar
-   outro destino — quem mantém o contato atualizado é o usuário, na tela de
-   perfil (Fase 5)
-3. WHEN o usuário altera o contato de emergência no meio de um episódio THEN
-   o próximo acionamento (ou repetição) SHALL usar os dados novos
+1. WHEN e-mail/WhatsApp do contato é inválido para o provedor THEN aquele
+   canal falha, fica registrado, e os demais seguem (RF-703.4)
+2. O sistema SHALL NOT adivinhar/corrigir dado do contato nem procurar outro
+   destino — quem mantém o contato é o usuário, no perfil (Fase 5)
+3. WHEN o usuário altera o contato no meio de um episódio THEN a próxima
+   tentativa (repetição do RF-704.2, aviso de retorno) SHALL usar os dados
+   novos
 
 ### RF-708 — Segredos, custo e modo desativado
 
-#### Acceptance Criteria
-
-1. Credenciais de provedor SHALL viver só em variável de ambiente na VM
-   (`/etc/provavida/env`, padrão do `docs/Arquitetura.md` §10), nunca no
-   repositório, nunca em log
-2. WHEN as credenciais de um canal não estão configuradas THEN aquele canal
-   SHALL ficar desativado sem derrubar a API nem os outros canais, e o worker
-   SHALL registrar que pulou o canal por falta de configuração — é o que
-   permite subir a fase por partes e testar sem contratar tudo de uma vez
-3. Cada acionamento tem custo real (DECISÃO PENDENTE 1); o desenho SHALL
-   evitar gasto inútil: um acionamento por episódio (RF-704), sem reenvio de
-   canal que já confirmou, sem mensagem para conta excluída
+1. Credenciais (Twilio, Gmail) SHALL viver só em variável de ambiente na VM
+   (`/etc/provavida/env`, padrão da Arquitetura §10), nunca no repositório,
+   nunca em log. Contratar conta e cadastrar credencial é passo do Carlos,
+   fora do código — nenhuma task contrata nada
+2. WHEN a credencial de um canal não está configurada THEN o canal SHALL
+   ficar desativado sem derrubar a API nem os outros canais, registrando que
+   pulou por falta de configuração — permite subir a fase por partes
+3. Custo real por acionamento (estimativa a confirmar na contratação: SMS e
+   WhatsApp na casa de dezenas de centavos, voz por minuto; acionamento
+   completo abaixo de R$ 1 no volume atual). O desenho evita gasto inútil:
+   uma vez por episódio, sem reenvio de canal confirmado, sem mensagem para
+   conta excluída, ligação só no fallback
 4. Nenhum teste automatizado SHALL enviar mensagem real nem gastar crédito —
-   provedores entram atrás de interfaces com fakes (design)
+   canais atrás de interfaces com fakes (design)
+5. WhatsApp iniciado pela empresa fora da janela de 24h exige **template
+   aprovado pela Meta** e número registrado no WhatsApp Business — não é só
+   ligar a API; a aprovação pode levar dias e é pré-requisito da task 7.2,
+   a começar cedo
 
-## Decisões pendentes (Carlos decide, uma a uma)
+## O que muda em relação ao rascunho inicial deste spec
 
-### DECISÃO PENDENTE 1 — Provedor(es) e custo
-
-`docs/Arquitetura.md` §10 já propõe **Twilio** para WhatsApp+SMS+voz e
-**Gmail SMTP** para e-mail, com secrets nomeados. Falta confirmar se isso é
-decisão tomada ou só rascunho — e se as contas existem.
-
-- **Opção A (recomendada): Twilio para os três canais de telefone + Gmail
-  SMTP para e-mail**, como a Arquitetura já desenha. Um provedor só para
-  WhatsApp/SMS/voz simplifica conta, saldo e SDK; e-mail pelo Gmail é grátis
-  (App Password, limite diário folgado para o volume esperado).
-- **Opção B: provedores separados** (ex.: WhatsApp Business direto da Meta,
-  SMS/voz de provedor brasileiro). Pode sair mais barato por mensagem no
-  Brasil, mas são 2–3 contas, SDKs e saldos para administrar.
-- **Custo estimado no Brasil (a confirmar na contratação, preços mudam):**
-  SMS nacional na Twilio na casa de **R$ 0,10–0,30 por mensagem**; WhatsApp
-  por conversa iniciada pela empresa, algo como **R$ 0,20–0,50**; ligação de
-  voz **R$ 0,20–0,60 por minuto**; número de telefone do provedor com
-  mensalidade pequena (poucos dólares). Ou seja: **cada acionamento completo
-  custa menos de R$ 1** no volume atual — o custo relevante é manter a conta
-  ativa, não o episódio. *Estimativas de ordem de grandeza, não cotação.*
-- Atenção WhatsApp: mensagem iniciada pela empresa fora da janela de 24h
-  exige **template aprovado pela Meta** e número registrado no WhatsApp
-  Business — não é só ligar a API. Isso entra no roteiro da task 7.2 e pode
-  levar dias de aprovação; começar cedo importa.
-
-### DECISÃO PENDENTE 2 — Horário do acionamento em D+3 e fuso
-
-- **Recomendado: 09h de Brasília (America/Sao_Paulo) em D+3**, com janela de
-  recuperação no mesmo dia se a API estiver fora do ar (design). Raciocínio:
-  os lembretes locais já gritaram terça 20h e quarta 20h/21h; quinta de manhã
-  é hora em que o contato está acordado e pode agir no mesmo dia. Acionar de
-  madrugada assusta e ninguém resolve nada às 3h.
-- Alternativas: 21h de D+3 (fecha o terceiro dia inteiro antes de avisar —
-  mais paciente, um dia mais tarde na prática); 12h; ou horário configurável
-  por usuário (mais peça, fuso por usuário — não recomendado nesta fase).
-- Fuso fixo America/Sao_Paulo para todos, como o restante do desenho: o
-  check-in usa a data do aparelho, mas o acionamento é do servidor. Usuário
-  em outro fuso pode ser acionado algumas horas "antes" no relógio dele —
-  limite aceito e declarado, igual ao que seria na Fase 6 se o lembrete
-  fosse do servidor.
-
-### DECISÃO PENDENTE 3 — Repetir nos dias seguintes?
-
-- **Recomendado: uma vez por episódio** (RF-703.1), repetindo só se nenhum
-  canal conseguiu entregar (RF-703.2). O contato já sabe; repetir todo dia
-  vira spam e pode fazer a pessoa bloquear o número — aí o próximo episódio
-  de verdade não chega.
-- Alternativa: repetir a cada dia sem check-in (D+3, D+4, D+5...) até voltar.
-  Mais insistente, mais custo, mais risco de bloqueio. Meio-termo: repetir
-  uma vez em D+5 se continuar sem check-in.
-
-### DECISÃO PENDENTE 4 — Avisar o contato quando o usuário voltar?
-
-- **Recomendado: sim** (RF-706), uma vez, pelos canais que funcionaram:
-  *"Fulano voltou a fazer check-in hoje. Obrigado por estar por perto."* Sem
-  isso, o contato fica no susto sem saber que resolveu — e no próximo
-  acionamento pode levar menos a sério. Custo: mais uma mensagem por episódio.
-- Alternativa: não avisar (o usuário que avise o próprio contato). Mais
-  barato e mais privado, mas o falso alarme de check-in offline (RF-701.4)
-  fica sem desfazer.
-
-### DECISÃO PENDENTE 5 — Texto das mensagens por canal
-
-Propostas para aprovar/ajustar (nome do usuário e data do último check-in
-entram como parâmetros):
-
-- **WhatsApp/SMS:** *"ProvaVida: {nome} não faz check-in desde {data} e não
-  respondeu aos lembretes do aplicativo. Você é o contato de emergência
-  dele(a). Por favor, tente falar com {nome} ou verificar se está tudo bem."*
-- **E-mail:** assunto *"ProvaVida — {nome} está há 3 dias sem fazer
-  check-in"*; corpo explicando o que é o ProvaVida, desde quando não há
-  check-in que chegou ao servidor, e pedindo contato/verificação. E-mail é o
-  canal que aguenta texto longo e contexto.
-- **Aviso de retorno (se a decisão 4 for sim):** *"ProvaVida: {nome} voltou a
-  fazer check-in hoje ({data}). Obrigado por estar por perto."*
-- Nota de tom: a mensagem fala de uma pessoa possivelmente em emergência para
-  um terceiro que talvez nunca tenha ouvido falar do app. Nada de linguagem de
-  cobrança ou de marketing; dizer quem somos, o fato, e o pedido.
-
-### DECISÃO PENDENTE 6 — Ligação de voz: quando, o que diz, quantas tentativas
-
-- **Quando (recomendado):** só se e-mail, WhatsApp **e** SMS falharem no
-  envio (RF-702.2/702.3) — é o fallback do cronograma e da Arquitetura.
-  Alternativa mais agressiva: ligar também se ninguém confirmar leitura em
-  X horas (exige webhook de status; mais peça, mais custo, mais susto).
-- **O que diz:** voz robótica (TTS) repetindo a mensagem curta duas vezes:
-  *"Aqui é o ProvaVida, aplicativo de prova de vida. {nome} não faz check-in
-  há três dias e você é o contato de emergência. Por favor, tente falar com
-  {nome}. Repetindo: ..."*. Sem pedir dado nenhum, sem menu, sem "aperte 1"
-  — ligação pedindo tecla parece golpe.
-- **Tentativas (recomendado):** até **2 tentativas** no mesmo acionamento,
-  espaçadas (ex.: 30 min), se a primeira não for atendida; caixa postal conta
-  como não atendida para a segunda tentativa, mas a mensagem pode ser
-  deixada nela. Depois disso, entra a repetição do dia seguinte (RF-703.2).
-
-### DECISÃO PENDENTE 7 — Heartbeat recente adia o acionamento?
-
-O aparelho manda heartbeat a cada 3h quando tem internet. Se houve heartbeat
-ontem mas check-in não vem há 3 dias, o celular está ligado e com rede — mas
-isso prova o **aparelho**, não a **pessoa** (foi o raciocínio da Fase 6 para
-o lembrete local: heartbeat não conta).
-
-- **Recomendado: não adia.** Aciona em D+3 do mesmo jeito. Celular ligado na
-  tomada com a pessoa caída no banheiro é exatamente o cenário que o app
-  existe para cobrir; heartbeat recente não pode calar o alarme.
-- Uso legítimo do heartbeat aqui: **informação na mensagem** ("o celular
-  dele(a) foi visto online pela última vez em {data/hora}"), que ajuda o
-  contato a decidir o que fazer. Proposta incluída no design como parâmetro
-  opcional do template — Carlos aprova ou corta junto com a decisão 5.
+- Sai "D+3 às 09h de Brasília" como gatilho; entra a regra do backup:
+  detecção diária 20h50, 48h sem check-in, heartbeat suspende, janela de
+  graça de 6h, acionamento ~02h50–03h do dia seguinte à detecção.
+- Heartbeat deixa de ser só informação na mensagem: ele **suspende** o
+  episódio (camada 1), mas **não** cancela dentro da janela de graça.
+- Entra o aviso ao próprio usuário (camada 2) antes de acionar o contato —
+  o rascunho ia direto ao contato.
+- Estados do episódio ganham nome e ciclo (`heartbeat_ativo` →
+  `aguardando_resposta` → `cancelado`/`disparado`), reaproveitados do backup.
+- As 7 decisões pendentes foram fechadas (tabela no topo); restou só a
+  pendência curta dos canais da camada 2 (RF-702.3), que nasceu da troca de
+  regra.
+- `docs/Cronograma.md` ajustado no mesmo commit: objetivo e item 7.5 não
+  falam mais em "3º dia"/"D+3".
 
 ## Limites honestos (não são defeitos, são do desenho)
 
-- **Falso alarme é possível** (RF-701.4): sem internet por 3 dias com
-  check-in offline diário aciona o contato. O aviso de retorno desfaz, mas o
-  susto acontece. O desenho prefere esse erro ao contrário.
-- **Contato desatualizado não tem conserto automático** (RF-707): se o
-  WhatsApp do contato mudou e o usuário não atualizou o perfil, a mensagem
-  vai para o número velho ou falha. Os três canais em paralelo reduzem, não
-  eliminam.
-- **Provedor fora do ar / saldo zerado** derruba canal igual a número errado:
-  fica registrado e a ligação/repetição tenta cobrir, mas conta sem saldo é
-  falha silenciosa até alguém olhar o histórico (Fase 8) ou o log.
-- **O servidor não sabe se o contato agiu.** Entrega confirmada pelo provedor
-  não é pessoa avisada, e pessoa avisada não é socorro prestado. O ProvaVida
-  avisa; quem resolve é gente.
-- **VM única:** se a VM cair por dias, o acionamento atrasa junto (janela de
-  recuperação cobre horas, não dias). Alta disponibilidade está fora do
-  escopo e do orçamento atual.
+- **Falso alarme é possível** (RF-701.4): offline por 2+ dias com check-in
+  offline aciona o contato; o aviso de retorno desfaz, mas o susto acontece.
+- **Heartbeat suspende:** celular ligado e com rede, com a pessoa incapaz de
+  fazer check-in, mantém o episódio suspenso enquanto o heartbeat vier —
+  é a regra que o Carlos escolheu reaproveitar do backup, com esse preço
+  declarado. O que destrava é o heartbeat parar (bateria, rede) ou o
+  check-in voltar.
+- **Acionamento de madrugada** (~02h50–03h): consequência direta da regra
+  (detecção 20h50 + janela de 6h). Mensagem chega de madrugada; ligação só
+  acontece se os três canais falharem.
+- **Contato desatualizado não tem conserto automático** (RF-707); três canais
+  em paralelo reduzem, não eliminam.
+- **Provedor fora do ar / saldo zerado** derruba canal igual a número
+  errado: fica registrado e a repetição do dia seguinte tenta cobrir, mas
+  conta sem saldo é falha silenciosa até alguém olhar o histórico (Fase 8).
+- **O servidor não sabe se o contato agiu.** Entrega confirmada não é pessoa
+  avisada, e pessoa avisada não é socorro prestado. O ProvaVida avisa; quem
+  resolve é gente.
+- **VM única** (951 MB): se a VM cair por dias, detecção e acionamento
+  atrasam junto; a janela de recuperação cobre horas, não dias.

@@ -1,111 +1,129 @@
 # Tasks — Fase 7: Notificações Multicanal (Contato de Emergência)
 
-> Numeração do `docs/Cronograma.md` mantida (7.1–7.7), sem remapeamento: o
-> desenho aprovado é o do cronograma — e-mail, WhatsApp, SMS em paralelo no
-> D+3, ligação de fallback, registro histórico, testes. O que o spec detalha é
-> o que o cronograma não dizia: episódio/idempotência, janela de recuperação,
-> modo desativado sem credencial e teste real controlado no fim.
+> Numeração do `docs/Cronograma.md` mantida (7.1–7.7), sem remapeamento.
+> Regra: a reaproveitada do `backup-original` por decisão do Carlos
+> (2026-12-31) — detecção diária 20h50 America/Sao_Paulo, 48h sem check-in,
+> heartbeat de 24h suspende, aviso ao usuário + janela de graça de 6h, só
+> então o contato é acionado. Provedor fechado: Twilio (WhatsApp/SMS/voz) +
+> Gmail SMTP (e-mail). Textos aprovados no RF-706.
 >
-> Pré-requisitos antes da 7.1: spec aprovado pelo Carlos com as 7 decisões
-> pendentes fechadas; provedor(es) escolhido(s) na decisão 1. Contratar conta
-> e cadastrar credencial na VM é passo do Carlos, fora do código — nenhuma
-> task abaixo contrata nada nem cria conta.
+> Pré-requisitos antes da 7.1: aprovação final deste spec pelo Carlos,
+> incluindo a pendência curta dos canais do aviso da camada 2 (RF-702.3 —
+> trava só a parte da camada 2 na 7.5). Contratar conta Twilio, registrar
+> número/template do WhatsApp e cadastrar credenciais na VM são passos do
+> Carlos, fora do código — nenhuma task abaixo contrata nada nem cria conta.
 >
-> Cada task é implementável e testável separadamente, nesta ordem, em branch a
-> partir de `dev-refatoracao`. Merge é do Carlos. Nenhum teste automatizado
+> Cada task é implementável e testável separadamente, nesta ordem, em branch
+> a partir de `dev-refatoracao`. Merge é do Carlos. Nenhum teste automatizado
 > envia mensagem real nem gasta crédito (RF-708.4).
 
-## 7.1 — Integração e-mail
+## 7.1 — Integração e-mail (Gmail SMTP)
 
 - [ ] `IEmailEmergenciaService` na Api.Application (resultado tipado, sem
-      exceção para falha de provedor) + implementação desativada (no-op que
-      devolve `desativado`) registrada quando não há credencial
-- [ ] Implementação SMTP na Api.Infrastructure conforme decisão 1
-      (recomendado: Gmail com App Password), lendo `EMAIL_*` do ambiente,
-      timeout próprio, sem logar credencial nem corpo da mensagem
-- [ ] Template de e-mail (assunto + corpo) nas constantes, com os textos
-      aprovados na decisão 5 e parâmetros nomeados
+      exceção para falha de provedor) + implementação desativada (devolve
+      `desativado`) registrada quando não há credencial
+- [ ] Implementação SMTP na Api.Infrastructure (Gmail com App Password),
+      lendo `EMAIL_*` do ambiente, timeout próprio, sem logar credencial nem
+      corpo da mensagem
+- [ ] Templates de e-mail nas constantes: contato (assunto aprovado no
+      RF-706 + corpo longo), retorno e aviso da camada 2 ao usuário
 - [ ] Testes com fake: sucesso, falha do provedor, canal desativado sem rede
 - **Aceite:** Build & Test verde; subir a API sem `EMAIL_*` não quebra nada
 
-## 7.2 — Integração WhatsApp
+## 7.2 — Integração WhatsApp (Twilio)
 
-- [ ] Pré-requisito fora do código (Carlos): número registrado no WhatsApp
-      Business do provedor e **template aprovado pela Meta** para mensagem
-      iniciada pela empresa — pode levar dias, começar assim que a decisão 1
-      fechar
+- [ ] Pré-requisito fora do código (Carlos), **começar cedo**: conta Twilio,
+      número registrado no WhatsApp Business e **template aprovado pela
+      Meta** para mensagem iniciada pela empresa (contato; e usuário, se a
+      camada 2 usar WhatsApp) — aprovação pode levar dias (RF-708.5)
 - [ ] `IWhatsAppEmergenciaService` + implementação desativada, mesmo padrão
       da 7.1
-- [ ] Implementação no provedor escolhido, template aprovado com variáveis
-      (nome, data), nome/ID do template registrado junto às constantes
+- [ ] Implementação Twilio com o template aprovado (variáveis: nome, data),
+      nome/ID do template registrado junto às constantes; texto idêntico ao
+      aprovado no RF-706
 - [ ] Normalização do telefone para E.164 (`+55` + DDD + número), testada
 - [ ] Testes com fake: sucesso, número inválido, canal desativado
 - **Aceite:** Build & Test verde; nenhum envio real em teste
 
-## 7.3 — Integração SMS
+## 7.3 — Integração SMS (Twilio)
 
 - [ ] `ISmsEmergenciaService` + implementação desativada, mesmo padrão
-- [ ] Implementação no provedor escolhido, texto curto aprovado na decisão 5
-      (SMS tem limite de caracteres — contar e declarar se passar de um
-      segmento)
+- [ ] Implementação Twilio com o texto curto aprovado no RF-706 (contar
+      caracteres/segmentos e declarar se passar de um segmento)
 - [ ] Reaproveitar a normalização E.164 da 7.2
 - [ ] Testes com fake: sucesso, falha, canal desativado
 - **Aceite:** Build & Test verde; nenhum envio real em teste
 
-## 7.4 — Integração ligação de voz
+## 7.4 — Integração ligação de voz (Twilio, só fallback)
 
 - [ ] `ILigacaoEmergenciaService` + implementação desativada, mesmo padrão
-- [ ] Implementação no provedor escolhido: TTS com o texto aprovado na
-      decisão 6, lido duas vezes, sem menu interativo
-- [ ] Tentativas conforme decisão 6 (recomendado: até 2, espaçadas, caixa
-      postal conta como não atendida para a segunda)
-- [ ] Testes com fake: atendida, não atendida com segunda tentativa, falha
-      do provedor, canal desativado
+- [ ] Implementação Twilio: TTS com o texto de voz do RF-706 lido duas
+      vezes, sem menu interativo; resultado distingue atendida / não
+      atendida (incl. caixa postal) / falha do provedor
+- [ ] Até 2 tentativas espaçadas por acionamento (RF-703.2) — o agendamento
+      da 2ª é da 7.5; aqui, a chamada em si e seu resultado tipado
+- [ ] Testes com fake: atendida, não atendida, falha, canal desativado
 - **Aceite:** Build & Test verde; nenhuma ligação real em teste
 
-## 7.5 — Worker D+3 (acionamento multicanal)
+## 7.5 — Worker de episódios (regra do backup-original)
 
-- [ ] Migration **V006** `notificacoes_emergencia` com unicidade por episódio
-      `(usuario_id, data_ultimo_checkin, tipo, canal)` e cascade na exclusão
-      da conta
-- [ ] Consulta de elegíveis: D = maior `checkins.data` ou criação da conta;
-      elegível em D+3 ou mais sem acionamento com canal enviado no episódio;
-      traz usuário, contato e último heartbeat (informativo)
-- [ ] Serviço de acionamento na Api.Application: insere a linha antes de
-      enviar (trava de idempotência), dispara e-mail + WhatsApp + SMS em
-      paralelo com timeout por canal, ligação só se os três falharem,
-      registra resultado de cada tentativa
-- [ ] `NotificacaoMulticanalEmergenciaWorker` (BackgroundService) em
-      Api.Infrastructure: horário e fuso da decisão 2, janela de recuperação
-      no mesmo dia, escopo por ciclo, falha por usuário não derruba o ciclo
-- [ ] Aviso de retorno conforme decisão 4 (se sim: gatilho no check-in/sync
-      que chega ao servidor, uma vez por episódio, canais que funcionaram)
-- [ ] Testes da matriz de elegibilidade e fallback com relógio injetado e
-      fakes de canal; integração da unicidade e do cascade
+- [ ] Migration **V006** `notificacoes_emergencia`: linha de estado do
+      episódio + linhas de tentativa, unicidade
+      `(usuario_id, data_ultimo_checkin, tipo, canal, tentativa)`, cascade
+      na exclusão da conta, índices do design
+- [ ] Consulta de detecção: D até anteontem ou conta 48h+ sem check-in;
+      traz usuário, contato, último heartbeat e estado do episódio; episódio
+      `disparado` com canal entregue fica fora, sem entrega volta para
+      repetição (RF-704.1/704.2)
+- [ ] Serviço de episódios na Api.Application, máquina de estados do
+      backup: camada 1 heartbeat 24h suspende (`heartbeat_ativo`, reavalia
+      todo dia); camada 2 avisa o usuário pelos canais da decisão RF-702.3
+      e abre janela de 6h (`aguardando_resposta`); expiração com check-in na
+      janela cancela (`cancelado`), heartbeat na janela não cancela; sem
+      check-in aciona o contato (`disparado`)
+- [ ] Acionamento: insere a linha de tentativa antes de enviar (trava de
+      idempotência), e-mail + WhatsApp + SMS em paralelo com timeout por
+      canal, ligação só se os três falharem, 2ª tentativa de ligação
+      agendada (`proxima_tentativa_em`), resultado de cada tentativa
+      registrado
+- [ ] Aviso de retorno (RF-705): gatilho no check-in/sync que chega ao
+      servidor, uma vez por episódio, canais que funcionaram, best-effort
+      fora do caminho crítico + pendência coberta pelo ciclo do worker
+- [ ] `NotificacaoMulticanalEmergenciaWorker` (BackgroundService, sem
+      Hangfire — justificativa no design) em Api.Infrastructure: próximo
+      evento = detecção 20h50 America/Sao_Paulo, janela expirada ou retry
+      vencido; recuperação completa ao subir; escopo por ciclo; falha por
+      usuário não derruba o ciclo
+- [ ] Testes da matriz completa do design com relógio injetado e fakes de
+      canal; integração da unicidade, das transições de estado e do cascade
 - **Aceite:** Build & Test verde com os testes novos ativos; worker sobe com
-  todos os canais desativados sem enviar nada
+  todos os canais desativados sem enviar nada; nenhum episódio duplica em
+  ciclos repetidos
 
 ## 7.6 — Registro de notificações (histórico consultável)
 
 - [ ] Repositório de leitura do histórico: por usuário, por período, por
-      episódio — base para o dashboard de notificações da Fase 8
+      episódio e estado — base para o dashboard de notificações da Fase 8
 - [ ] Garantir que toda tentativa das tasks 7.1–7.5 grava linha completa
-      (canal, destino, status, id do provedor, erro sem segredo) — revisar
-      contra RF-705
+      (tipo, canal, tentativa, destino, status, id do provedor, erro sem
+      segredo) — revisar contra RF-704.4
 - [ ] Testes das consultas de histórico
-- **Aceite:** histórico responde "quem foi acionado, quando, por quais canais
-  e com que resultado" só com o banco, sem depender de log
+- **Aceite:** histórico responde "quem foi detectado/suspenso/avisado/
+  acionado, quando, por quais canais e com que resultado" só com o banco,
+  sem depender de log
 
 ## 7.7 — Testes finais + teste real controlado
 
 - [ ] Revisar cobertura RF-701 a RF-708 contra código e testes, fechar
       lacunas fecháveis sem provedor real, matriz RF × prova neste arquivo
 - [ ] Roteiro de teste real controlado registrado junto ao spec, executado
-      **com o próprio Carlos como contato de emergência** (e-mail e número
-      dele) antes de qualquer terceiro: conta de teste sem check-in até o
-      D+3 (ou relógio/ambiente de teste equivalente, declarado), conferir
-      chegada nos três canais, forçar falha dos três para ouvir a ligação,
-      conferir o histórico gravado e o custo real debitado no provedor
+      **com o próprio Carlos como usuário e contato de emergência** antes de
+      qualquer terceiro: conta de teste sem check-in até a detecção (ou
+      ambiente/relógio de teste equivalente, declarado), conferir suspensão
+      por heartbeat, aviso da camada 2, cancelamento com check-in na janela,
+      acionamento nos três canais, forçar falha dos três para ouvir a
+      ligação, aviso de retorno, histórico gravado e custo real debitado no
+      Twilio
 - [ ] **Executar o roteiro real (Carlos)** e registrar resultado e custo por
       acionamento antes de considerar a fase pronta para terceiros
 - **Aceite:** roteiro executado e registrado; fase só fecha com o teste dele

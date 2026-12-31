@@ -117,7 +117,7 @@ ver `.kiro/specs/fase-6-notificacoes-push/`).
 
 ## Fase 7 — Notificações Multicanal (Contato de Emergência)
 
-**Objetivo:** No 3º dia sem check-in, acionar contato de emergência por múltiplos canais.
+**Objetivo:** Regra do `backup-original` (decisão de 2026-12-31): detecção diária 20h50 de quem está há 48h sem check-in, heartbeat de 24h suspende, aviso ao usuário + janela de graça de 6h, e só então acionar o contato de emergência por múltiplos canais. Spec: `.kiro/specs/fase-7-multicanal-emergencia/`.
 
 | # | Entrega | Descrição |
 |---|---------|-----------|
@@ -125,7 +125,7 @@ ver `.kiro/specs/fase-6-notificacoes-push/`).
 | 7.2 | Integração WhatsApp | Configurar API WhatsApp Business |
 | 7.3 | Integração SMS | Configurar provider de SMS |
 | 7.4 | Integração ligação de voz | Configurar provider de voz (ex: Twilio) |
-| 7.5 | NotificacaoMulticanalEmergenciaWorker | Worker D+3 — dispara e-mail + WhatsApp + SMS em paralelo; fallback ligação |
+| 7.5 | NotificacaoMulticanalEmergenciaWorker | Worker de episódios (48h/heartbeat/janela 6h) — dispara e-mail + WhatsApp + SMS em paralelo; fallback ligação |
 | 7.6 | Registro de notificações | Persistir histórico de notificações enviadas |
 | 7.7 | Testes | Cobertura do worker e lógica de fallback |
 
