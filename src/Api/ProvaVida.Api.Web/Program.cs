@@ -2,10 +2,12 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
+using ProvaVida.Api.Application.NotificacoesEmergencia;
 using ProvaVida.Api.Application.Services;
 using ProvaVida.Api.Domain.Interfaces;
 using ProvaVida.Api.Infrastructure;
 using ProvaVida.Api.Infrastructure.Data;
+using ProvaVida.Api.Infrastructure.NotificacoesEmergencia;
 using ProvaVida.Api.Infrastructure.Repositories;
 using ProvaVida.Api.Infrastructure.Services;
 using ProvaVida.Shared.Repositories;
@@ -42,6 +44,26 @@ builder.Services.AddScoped<ICheckinCommandService, CheckinCommandService>();
 
 // Serviços de heartbeat
 builder.Services.AddScoped<IHeartbeatCommandService, HeartbeatCommandService>();
+
+// Canal de e-mail de emergência (Fase 7, task 7.1): Gmail SMTP quando EMAIL_*
+// está configurado; sem credencial, canal desativado sem derrubar a API (RF-708.2)
+var emailOptions = EmailEmergenciaOptions.FromEnvironment(out var emailFaltantes);
+if (emailOptions is not null)
+{
+    builder.Services.AddSingleton<IEmailEmergenciaService>(sp =>
+        new GmailSmtpEmailEmergenciaService(
+            emailOptions,
+            new SmtpTransporteEmail(emailOptions),
+            sp.GetRequiredService<ILogger<GmailSmtpEmailEmergenciaService>>()));
+}
+else
+{
+    builder.Services.AddSingleton<IEmailEmergenciaService, EmailEmergenciaDesativadoService>();
+    // Só os nomes das variáveis faltantes, nunca valores
+    Console.WriteLine(
+        "Canal de e-mail de emergência desativado: faltam " +
+        string.Join(", ", emailFaltantes) + ".");
+}
 
 // JWT Bearer — lê de env var com fallback para Jwt:Secret na configuração
 var jwtSecret =

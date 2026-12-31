@@ -18,15 +18,15 @@
 
 ## 7.1 — Integração e-mail (Gmail SMTP)
 
-- [ ] `IEmailEmergenciaService` na Api.Application (resultado tipado, sem
+- [x] `IEmailEmergenciaService` na Api.Application (resultado tipado, sem
       exceção para falha de provedor) + implementação desativada (devolve
       `desativado`) registrada quando não há credencial
-- [ ] Implementação SMTP na Api.Infrastructure (Gmail com App Password),
+- [x] Implementação SMTP na Api.Infrastructure (Gmail com App Password),
       lendo `EMAIL_*` do ambiente, timeout próprio, sem logar credencial nem
       corpo da mensagem
-- [ ] Templates de e-mail nas constantes: contato (assunto aprovado no
+- [x] Templates de e-mail nas constantes: contato (assunto aprovado no
       RF-706 + corpo longo), retorno e aviso da camada 2 ao usuário
-- [ ] Testes com fake: sucesso, falha do provedor, canal desativado sem rede
+- [x] Testes com fake: sucesso, falha do provedor, canal desativado sem rede
 - **Aceite:** Build & Test verde; subir a API sem `EMAIL_*` não quebra nada
 
 ## 7.2 — Integração WhatsApp (Twilio)
