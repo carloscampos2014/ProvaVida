@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using ProvaVida.Mobile.Application.Auth;
+using ProvaVida.Mobile.Application.Lembretes;
 using ProvaVida.Shared.Common;
 
 namespace ProvaVida.Mobile.Application.Account;
@@ -14,11 +15,16 @@ namespace ProvaVida.Mobile.Application.Account;
 public class LogoffService : ILogoffService
 {
     private readonly ISessionManager _sessionManager;
+    private readonly ILembreteCheckinService _lembretes;
     private readonly ILogger<LogoffService> _logger;
 
-    public LogoffService(ISessionManager sessionManager, ILogger<LogoffService> logger)
+    public LogoffService(
+        ISessionManager sessionManager,
+        ILembreteCheckinService lembretes,
+        ILogger<LogoffService> logger)
     {
         _sessionManager = sessionManager;
+        _lembretes = lembretes;
         _logger = logger;
     }
 
@@ -28,6 +34,10 @@ public class LogoffService : ILogoffService
         {
             // Best-effort: limpa a sessão localmente
             await _sessionManager.ClearSessionAsync();
+
+            // Fase 6 (RF-605.1): logoff cancela todos os lembretes, mantendo
+            // o estado para o próximo login do mesmo usuário.
+            await _lembretes.CancelarAsync(apagarEstado: false);
             _logger.LogInformation("Usuário desconectado (logoff).");
             return Result.Ok();
         }

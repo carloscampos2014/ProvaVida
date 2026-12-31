@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using ProvaVida.Mobile.Application.Auth;
 using ProvaVida.Mobile.Application.Http;
+using ProvaVida.Mobile.Application.Lembretes;
 using ProvaVida.Mobile.Application.Services;
 using ProvaVida.Shared.Common;
 using ProvaVida.Shared.Dtos;
@@ -25,6 +26,7 @@ public class CheckinMobileServiceTests
     private readonly Mock<IDeviceInfoService> _mockDeviceInfo = new();
     private readonly Mock<ITokenManager> _mockTokenManager = new();
     private readonly Mock<IApiClient> _mockApiClient = new();
+    private readonly Mock<ILembreteCheckinService> _mockLembretes = new();
     private readonly Mock<ILogger<CheckinMobileService>> _mockLogger = new();
 
     private CheckinMobileService CriarSut() => new(
@@ -35,6 +37,7 @@ public class CheckinMobileServiceTests
         _mockDeviceInfo.Object,
         _mockTokenManager.Object,
         _mockApiClient.Object,
+        _mockLembretes.Object,
         _mockLogger.Object);
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -133,6 +136,9 @@ public class CheckinMobileServiceTests
         // Deve chamar UpsertAsync duas vezes: salvar + atualizar Sincronizado=true
         _mockCheckinRepo.Verify(r => r.UpsertAsync(It.IsAny<Checkin>()), Times.Exactly(2));
 
+        // Fase 6 (RF-604.1): check-in online recalcula os lembretes
+        _mockLembretes.Verify(l => l.RecalcularAsync(usuario.Id), Times.Once);
+
         // API deve ter sido chamada
         _mockApiClient.Verify(
             a => a.PostAsync<CheckinRequest, CheckinResponse>(
@@ -169,6 +175,9 @@ public class CheckinMobileServiceTests
         // Deve chamar UpsertAsync apenas uma vez (salvar localmente)
         _mockCheckinRepo.Verify(r => r.UpsertAsync(It.IsAny<Checkin>()), Times.Once);
 
+        // Fase 6 (RF-604.1): check-in offline também recalcula os lembretes
+        _mockLembretes.Verify(l => l.RecalcularAsync(usuario.Id), Times.Once);
+
         // API NÃO deve ser chamada
         _mockApiClient.Verify(
             a => a.PostAsync<CheckinRequest, CheckinResponse>(
@@ -201,6 +210,9 @@ public class CheckinMobileServiceTests
         resultado.Success.Should().BeTrue();
         resultado.Data.Should().Be(checkinExistente, "deve retornar o check-in já existente");
 
+        // Fase 6 (RF-604.1): duplicata recalcula mesmo assim (idempotente)
+        _mockLembretes.Verify(l => l.RecalcularAsync(usuario.Id), Times.Once);
+
         // UpsertAsync e API NÃO devem ser chamados
         _mockCheckinRepo.Verify(r => r.UpsertAsync(It.IsAny<Checkin>()), Times.Never);
         _mockApiClient.Verify(
@@ -232,6 +244,7 @@ public class CheckinMobileServiceTests
 
         // Nada deve ser persistido nem chamado
         _mockSession.Verify(s => s.GetCurrentUserAsync(), Times.Never);
+        _mockLembretes.Verify(l => l.RecalcularAsync(It.IsAny<Guid>()), Times.Never);
         _mockCheckinRepo.Verify(r => r.UpsertAsync(It.IsAny<Checkin>()), Times.Never);
         _mockApiClient.Verify(
             a => a.PostAsync<CheckinRequest, CheckinResponse>(

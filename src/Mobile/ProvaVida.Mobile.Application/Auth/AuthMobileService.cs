@@ -2,6 +2,7 @@ using System.Net;
 using FluentValidation;
 using Microsoft.Extensions.Logging;
 using ProvaVida.Mobile.Application.Http;
+using ProvaVida.Mobile.Application.Lembretes;
 using ProvaVida.Mobile.Application.Utils;
 using ProvaVida.Mobile.Application.Validators;
 using ProvaVida.Shared.Common;
@@ -31,6 +32,7 @@ public class AuthMobileService : IAuthMobileService
     private readonly IApiClient _apiClient;
     private readonly ISessionManager _sessionManager;
     private readonly ITokenRepository _tokenRepository;
+    private readonly ILembreteCheckinService _lembretes;
     private readonly ILogger<AuthMobileService> _logger;
 
     /// <summary>
@@ -39,16 +41,19 @@ public class AuthMobileService : IAuthMobileService
     /// <param name="apiClient">Cliente HTTP para chamadas à API ProvaVida.</param>
     /// <param name="sessionManager">Gerenciador de sessão local (SQLite).</param>
     /// <param name="tokenRepository">Repositório de tokens local (SQLite).</param>
+    /// <param name="lembretes">Lembretes locais de check-in (Fase 6): agenda no login, cancela no logout.</param>
     /// <param name="logger">Logger para diagnóstico.</param>
     public AuthMobileService(
         IApiClient apiClient,
         ISessionManager sessionManager,
         ITokenRepository tokenRepository,
+        ILembreteCheckinService lembretes,
         ILogger<AuthMobileService> logger)
     {
         _apiClient = apiClient;
         _sessionManager = sessionManager;
         _tokenRepository = tokenRepository;
+        _lembretes = lembretes;
         _logger = logger;
     }
 
@@ -141,6 +146,15 @@ public class AuthMobileService : IAuthMobileService
 
             await _tokenRepository.SaveAsync(tokenLocal);
 
+            // Fase 6 (RF-601.1): agenda os lembretes locais do usuário que
+            // acabou de logar (cadastro cai no login, então cobre os dois).
+            // Troca de conta sobrescreve o estado sem resíduo (RF-605.3) e a
+            // falha aqui é best-effort — nunca bloqueia o login. O pedido de
+            // permissão de notificação vem logo depois, no LoginViewModel
+            // (task 6.2): o alarme fica agendado mesmo se a permissão for
+            // negada, e passa a exibir se ela for concedida depois (RF-606.3).
+            await _lembretes.RecalcularAsync(response.UsuarioId);
+
             _logger.LogInformation("Login bem-sucedido para {Email} (usuário {UsuarioId}).", email, response.UsuarioId);
             return Result.Ok();
         }
@@ -183,6 +197,11 @@ public class AuthMobileService : IAuthMobileService
             }
 
             await _sessionManager.ClearSessionAsync();
+
+            // Fase 6 (RF-605.1): logoff cancela todos os lembretes. O estado
+            // fica para o próximo login do mesmo usuário; best-effort.
+            await _lembretes.CancelarAsync(apagarEstado: false);
+
             _logger.LogInformation("Logout realizado com sucesso.");
             return Result.Ok();
         }
