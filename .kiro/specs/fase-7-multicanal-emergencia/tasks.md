@@ -35,13 +35,18 @@
       número registrado no WhatsApp Business e **template aprovado pela
       Meta** para mensagem iniciada pela empresa (contato; e usuário, se a
       camada 2 usar WhatsApp) — aprovação pode levar dias (RF-708.5)
-- [ ] `IWhatsAppEmergenciaService` + implementação desativada, mesmo padrão
+- [x] `IWhatsAppEmergenciaService` + implementação desativada, mesmo padrão
       da 7.1
-- [ ] Implementação Twilio com o template aprovado (variáveis: nome, data),
-      nome/ID do template registrado junto às constantes; texto idêntico ao
-      aprovado no RF-706
-- [ ] Normalização do telefone para E.164 (`+55` + DDD + número), testada
-- [ ] Testes com fake: sucesso, número inválido, canal desativado
+- [x] Implementação Twilio com o template aprovado (variáveis posicionais
+      mapeadas dos textos do RF-706: acionamento {{1}}/{{2}} = nome, retorno
+      {{1}} = nome e {{2}} = data, aviso ao usuário sem variáveis — o texto
+      aprovado do acionamento não cita a data, só o e-mail cita); nome/ID do
+      template entra por configuração `TWILIO_WHATSAPP_TEMPLATE_*` quando a
+      aprovação existir (leitura declarada: não junto às constantes, porque
+      o ID ainda não existe); texto idêntico ao aprovado no RF-706, registrado
+      em `TemplatesWhatsAppEmergencia` para conferir contra o template da Meta
+- [x] Normalização do telefone para E.164 (`+55` + DDD + número), testada
+- [x] Testes com fake: sucesso, número inválido, canal desativado
 - **Aceite:** Build & Test verde; nenhum envio real em teste
 
 ## 7.3 — Integração SMS (Twilio)

@@ -65,6 +65,29 @@ else
         string.Join(", ", emailFaltantes) + ".");
 }
 
+// Canal de WhatsApp de emergência (Fase 7, task 7.2): Twilio quando TWILIO_*
+// (credencial + templates aprovados) está configurado; sem isso, canal
+// desativado sem derrubar a API (RF-708.2)
+var whatsAppOptions = WhatsAppEmergenciaOptions.FromEnvironment(out var whatsAppFaltantes);
+if (whatsAppOptions is not null)
+{
+    builder.Services.AddSingleton<IWhatsAppEmergenciaService>(sp =>
+        new TwilioWhatsAppEmergenciaService(
+            whatsAppOptions,
+            new TwilioTransporteWhatsApp(
+                whatsAppOptions,
+                new HttpClient { Timeout = Timeout.InfiniteTimeSpan }),
+            sp.GetRequiredService<ILogger<TwilioWhatsAppEmergenciaService>>()));
+}
+else
+{
+    builder.Services.AddSingleton<IWhatsAppEmergenciaService, WhatsAppEmergenciaDesativadoService>();
+    // Só os nomes das variáveis faltantes, nunca valores
+    Console.WriteLine(
+        "Canal de WhatsApp de emergência desativado: faltam " +
+        string.Join(", ", whatsAppFaltantes) + ".");
+}
+
 // JWT Bearer — lê de env var com fallback para Jwt:Secret na configuração
 var jwtSecret =
     Environment.GetEnvironmentVariable("JWT_SECRET")
