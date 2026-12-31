@@ -51,11 +51,16 @@
 
 ## 7.3 — Integração SMS (Twilio)
 
-- [ ] `ISmsEmergenciaService` + implementação desativada, mesmo padrão
-- [ ] Implementação Twilio com o texto curto aprovado no RF-706 (contar
-      caracteres/segmentos e declarar se passar de um segmento)
-- [ ] Reaproveitar a normalização E.164 da 7.2
-- [ ] Testes com fake: sucesso, falha, canal desativado
+- [x] `ISmsEmergenciaService` + implementação desativada, mesmo padrão
+      (só contato: acionamento + retorno; aviso ao usuário é e-mail +
+      WhatsApp, RF-702.3)
+- [x] Implementação Twilio com o texto curto aprovado no RF-706 (contar
+      caracteres/segmentos e declarar se passar de um segmento) —
+      declarado: acentos forçam UCS-2 (70/67 caracteres por segmento);
+      acionamento ~200 caracteres = 3 segmentos, retorno ~90 = 2
+      segmentos; texto aprovado mantido literal
+- [x] Reaproveitar a normalização E.164 da 7.2
+- [x] Testes com fake: sucesso, falha, canal desativado
 - **Aceite:** Build & Test verde; nenhum envio real em teste
 
 ## 7.4 — Integração ligação de voz (Twilio, só fallback)

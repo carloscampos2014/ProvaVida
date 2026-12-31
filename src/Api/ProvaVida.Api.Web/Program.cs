@@ -88,6 +88,29 @@ else
         string.Join(", ", whatsAppFaltantes) + ".");
 }
 
+// Canal de SMS de emergência (Fase 7, task 7.3): Twilio quando TWILIO_*
+// (credencial + remetente) está configurado; sem isso, canal desativado
+// sem derrubar a API (RF-708.2)
+var smsOptions = SmsEmergenciaOptions.FromEnvironment(out var smsFaltantes);
+if (smsOptions is not null)
+{
+    builder.Services.AddSingleton<ISmsEmergenciaService>(sp =>
+        new TwilioSmsEmergenciaService(
+            smsOptions,
+            new TwilioTransporteSms(
+                smsOptions,
+                new HttpClient { Timeout = Timeout.InfiniteTimeSpan }),
+            sp.GetRequiredService<ILogger<TwilioSmsEmergenciaService>>()));
+}
+else
+{
+    builder.Services.AddSingleton<ISmsEmergenciaService, SmsEmergenciaDesativadoService>();
+    // Só os nomes das variáveis faltantes, nunca valores
+    Console.WriteLine(
+        "Canal de SMS de emergência desativado: faltam " +
+        string.Join(", ", smsFaltantes) + ".");
+}
+
 // JWT Bearer — lê de env var com fallback para Jwt:Secret na configuração
 var jwtSecret =
     Environment.GetEnvironmentVariable("JWT_SECRET")
