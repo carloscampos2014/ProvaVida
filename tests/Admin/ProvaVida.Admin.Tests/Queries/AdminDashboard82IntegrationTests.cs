@@ -14,74 +14,31 @@ namespace ProvaVida.Admin.Tests.Queries;
 /// relógio do CI.
 /// </summary>
 [Trait("Category", "Integration")]
-public class AdminDashboard82IntegrationTests : IAsyncLifetime
+public class AdminDashboard82IntegrationTests : IClassFixture<AdminDashboard82Fixture>, IAsyncLifetime
 {
     private static readonly TimeZoneInfo FusoSp =
         TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
-    private readonly PostgreSqlContainer _postgres;
-    private AdminConnectionFactory _factory = null!;
-    private AdminUsuariosQueryService _usuarios = null!;
-    private AdminMetricasQueryService _metricas = null!;
+    private readonly AdminDashboard82Fixture _fixture;
+    private AdminConnectionFactory _factory => _fixture.Factory;
+    private AdminUsuariosQueryService _usuarios => _fixture.Usuarios;
+    private AdminMetricasQueryService _metricas => _fixture.Metricas;
 
     private static DateOnly HojeSp =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, FusoSp).DateTime);
 
-    public AdminDashboard82IntegrationTests()
+    public AdminDashboard82IntegrationTests(AdminDashboard82Fixture fixture)
     {
-        var dockerEndpoint = Environment.GetEnvironmentVariable("DOCKER_HOST")
-            ?? "tcp://localhost:2375";
-        _postgres = new PostgreSqlBuilder("postgres:16-alpine")
-            .WithDockerEndpoint(dockerEndpoint)
-            .WithDatabase("provavida_admin_82_test")
-            .WithUsername("test")
-            .WithPassword("test")
-            .Build();
+        _fixture = fixture;
     }
 
-    public async Task InitializeAsync()
-    {
-        await _postgres.StartAsync();
-        _factory = new AdminConnectionFactory(_postgres.GetConnectionString());
-        _usuarios = new AdminUsuariosQueryService(_factory);
-        _metricas = new AdminMetricasQueryService(_factory);
-        await ExecutarAsync("""
-            CREATE TABLE usuarios (
-                id UUID PRIMARY KEY, nome TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
-                whatsapp TEXT NOT NULL, senha_hash TEXT NOT NULL,
-                contato_emergencia_nome TEXT NOT NULL DEFAULT '',
-                contato_emergencia_email TEXT NOT NULL DEFAULT '',
-                contato_emergencia_whatsapp TEXT NOT NULL DEFAULT '',
-                criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW());
-            CREATE TABLE checkins (
-                id UUID PRIMARY KEY,
-                usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
-                data DATE NOT NULL, latitude FLOAT8 NOT NULL, longitude FLOAT8 NOT NULL,
-                identificacao_aparelho TEXT NOT NULL,
-                sincronizado BOOLEAN NOT NULL DEFAULT FALSE,
-                criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                CONSTRAINT uq_checkin_usuario_data UNIQUE (usuario_id, data));
-            CREATE TABLE heartbeats (
-                id UUID PRIMARY KEY,
-                usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
-                recebido_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW());
-            CREATE TABLE notificacoes_emergencia (
-                id UUID PRIMARY KEY,
-                usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
-                data_ultimo_checkin DATE NOT NULL, tipo VARCHAR(20) NOT NULL,
-                canal VARCHAR(20) NOT NULL, tentativa INT NOT NULL DEFAULT 1,
-                destino VARCHAR(200) NULL, status VARCHAR(30) NOT NULL,
-                janela_expira_em TIMESTAMPTZ NULL, proxima_tentativa_em TIMESTAMPTZ NULL,
-                provedor_id VARCHAR(200) NULL, erro TEXT NULL,
-                criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                CONSTRAINT uq_notificacao UNIQUE (usuario_id, data_ultimo_checkin, tipo, canal, tentativa));
-            """);
-    }
+    // Container único por classe (menos pressão no CI que um por teste);
+    // cada teste começa com as tabelas vazias.
+    public async Task InitializeAsync() => await ExecutarAsync(
+        "DELETE FROM notificacoes_emergencia; DELETE FROM heartbeats; " +
+        "DELETE FROM checkins; DELETE FROM usuarios;");
 
-    public async Task DisposeAsync() => await _postgres.StopAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task Listar_MascaraBuscaFiltroAtrasadoEPaginacao()
@@ -295,4 +252,75 @@ public class AdminDashboard82IntegrationTests : IAsyncLifetime
         cmd.ExecuteNonQuery();
         await Task.CompletedTask;
     }
+}
+
+/// <summary>Container PostgreSQL único da classe, schema criado uma vez.</summary>
+public sealed class AdminDashboard82Fixture : IAsyncLifetime
+{
+    private readonly PostgreSqlContainer _postgres;
+
+    public AdminConnectionFactory Factory { get; private set; } = null!;
+    public AdminUsuariosQueryService Usuarios { get; private set; } = null!;
+    public AdminMetricasQueryService Metricas { get; private set; } = null!;
+
+    public AdminDashboard82Fixture()
+    {
+        var dockerEndpoint = Environment.GetEnvironmentVariable("DOCKER_HOST")
+            ?? "tcp://localhost:2375";
+        _postgres = new PostgreSqlBuilder("postgres:16-alpine")
+            .WithDockerEndpoint(dockerEndpoint)
+            .WithDatabase("provavida_admin_82_test")
+            .WithUsername("test")
+            .WithPassword("test")
+            .Build();
+    }
+
+    public async Task InitializeAsync()
+    {
+        await _postgres.StartAsync();
+        Factory = new AdminConnectionFactory(_postgres.GetConnectionString());
+        Usuarios = new AdminUsuariosQueryService(Factory);
+        Metricas = new AdminMetricasQueryService(Factory);
+        using var conn = Factory.Create();
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE usuarios (
+                id UUID PRIMARY KEY, nome TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
+                whatsapp TEXT NOT NULL, senha_hash TEXT NOT NULL,
+                contato_emergencia_nome TEXT NOT NULL DEFAULT '',
+                contato_emergencia_email TEXT NOT NULL DEFAULT '',
+                contato_emergencia_whatsapp TEXT NOT NULL DEFAULT '',
+                criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW());
+            CREATE TABLE checkins (
+                id UUID PRIMARY KEY,
+                usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+                data DATE NOT NULL, latitude FLOAT8 NOT NULL, longitude FLOAT8 NOT NULL,
+                identificacao_aparelho TEXT NOT NULL,
+                sincronizado BOOLEAN NOT NULL DEFAULT FALSE,
+                criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                CONSTRAINT uq_checkin_usuario_data UNIQUE (usuario_id, data));
+            CREATE TABLE heartbeats (
+                id UUID PRIMARY KEY,
+                usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+                recebido_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW());
+            CREATE TABLE notificacoes_emergencia (
+                id UUID PRIMARY KEY,
+                usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+                data_ultimo_checkin DATE NOT NULL, tipo VARCHAR(20) NOT NULL,
+                canal VARCHAR(20) NOT NULL, tentativa INT NOT NULL DEFAULT 1,
+                destino VARCHAR(200) NULL, status VARCHAR(30) NOT NULL,
+                janela_expira_em TIMESTAMPTZ NULL, proxima_tentativa_em TIMESTAMPTZ NULL,
+                provedor_id VARCHAR(200) NULL, erro TEXT NULL,
+                criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                CONSTRAINT uq_notificacao UNIQUE (usuario_id, data_ultimo_checkin, tipo, canal, tentativa));
+            """;
+        cmd.ExecuteNonQuery();
+        await Task.CompletedTask;
+    }
+
+    public async Task DisposeAsync() => await _postgres.StopAsync();
 }
