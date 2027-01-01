@@ -1,0 +1,25 @@
+namespace ProvaVida.Api.Infrastructure.NotificacoesEmergencia;
+
+/// <summary>
+/// Transporte WhatsApp cru do canal: um template já escolhido, destino já
+/// normalizado em E.164 e variáveis posicionais já mapeadas — sem regra de
+/// negócio. Existe como seam para os testes usarem um fake e nunca enviarem
+/// mensagem real nem gastarem crédito (RF-708.4); em produção a
+/// implementação é <see cref="TwilioTransporteWhatsApp"/>.
+/// </summary>
+public interface ITransporteWhatsApp
+{
+    /// <summary>
+    /// Envia o template <paramref name="templateId"/> (Content SID do Twilio)
+    /// para <paramref name="destinoE164"/> com as variáveis posicionais
+    /// <paramref name="variaveis"/> ({{1}}, {{2}}... na ordem da lista).
+    /// Devolve o id da mensagem no provedor. Lança exceção em falha de
+    /// provedor/rede — quem traduz para resultado tipado é
+    /// <see cref="TwilioWhatsAppEmergenciaService"/>.
+    /// </summary>
+    Task<string> EnviarTemplateAsync(
+        string destinoE164,
+        string templateId,
+        IReadOnlyList<string> variaveis,
+        CancellationToken cancellationToken);
+}

@@ -2,10 +2,12 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
+using ProvaVida.Api.Application.NotificacoesEmergencia;
 using ProvaVida.Api.Application.Services;
 using ProvaVida.Api.Domain.Interfaces;
 using ProvaVida.Api.Infrastructure;
 using ProvaVida.Api.Infrastructure.Data;
+using ProvaVida.Api.Infrastructure.NotificacoesEmergencia;
 using ProvaVida.Api.Infrastructure.Repositories;
 using ProvaVida.Api.Infrastructure.Services;
 using ProvaVida.Shared.Repositories;
@@ -42,6 +44,107 @@ builder.Services.AddScoped<ICheckinCommandService, CheckinCommandService>();
 
 // Serviços de heartbeat
 builder.Services.AddScoped<IHeartbeatCommandService, HeartbeatCommandService>();
+
+// Canal de e-mail de emergência (Fase 7, task 7.1): Gmail SMTP quando EMAIL_*
+// está configurado; sem credencial, canal desativado sem derrubar a API (RF-708.2)
+var emailOptions = EmailEmergenciaOptions.FromEnvironment(out var emailFaltantes);
+if (emailOptions is not null)
+{
+    builder.Services.AddSingleton<IEmailEmergenciaService>(sp =>
+        new GmailSmtpEmailEmergenciaService(
+            emailOptions,
+            new SmtpTransporteEmail(emailOptions),
+            sp.GetRequiredService<ILogger<GmailSmtpEmailEmergenciaService>>()));
+}
+else
+{
+    builder.Services.AddSingleton<IEmailEmergenciaService, EmailEmergenciaDesativadoService>();
+    // Só os nomes das variáveis faltantes, nunca valores
+    Console.WriteLine(
+        "Canal de e-mail de emergência desativado: faltam " +
+        string.Join(", ", emailFaltantes) + ".");
+}
+
+// Canal de WhatsApp de emergência (Fase 7, task 7.2): Twilio quando TWILIO_*
+// (credencial + templates aprovados) está configurado; sem isso, canal
+// desativado sem derrubar a API (RF-708.2)
+var whatsAppOptions = WhatsAppEmergenciaOptions.FromEnvironment(out var whatsAppFaltantes);
+if (whatsAppOptions is not null)
+{
+    builder.Services.AddSingleton<IWhatsAppEmergenciaService>(sp =>
+        new TwilioWhatsAppEmergenciaService(
+            whatsAppOptions,
+            new TwilioTransporteWhatsApp(
+                whatsAppOptions,
+                new HttpClient { Timeout = Timeout.InfiniteTimeSpan }),
+            sp.GetRequiredService<ILogger<TwilioWhatsAppEmergenciaService>>()));
+}
+else
+{
+    builder.Services.AddSingleton<IWhatsAppEmergenciaService, WhatsAppEmergenciaDesativadoService>();
+    // Só os nomes das variáveis faltantes, nunca valores
+    Console.WriteLine(
+        "Canal de WhatsApp de emergência desativado: faltam " +
+        string.Join(", ", whatsAppFaltantes) + ".");
+}
+
+// Canal de SMS de emergência (Fase 7, task 7.3): Twilio quando TWILIO_*
+// (credencial + remetente) está configurado; sem isso, canal desativado
+// sem derrubar a API (RF-708.2)
+var smsOptions = SmsEmergenciaOptions.FromEnvironment(out var smsFaltantes);
+if (smsOptions is not null)
+{
+    builder.Services.AddSingleton<ISmsEmergenciaService>(sp =>
+        new TwilioSmsEmergenciaService(
+            smsOptions,
+            new TwilioTransporteSms(
+                smsOptions,
+                new HttpClient { Timeout = Timeout.InfiniteTimeSpan }),
+            sp.GetRequiredService<ILogger<TwilioSmsEmergenciaService>>()));
+}
+else
+{
+    builder.Services.AddSingleton<ISmsEmergenciaService, SmsEmergenciaDesativadoService>();
+    // Só os nomes das variáveis faltantes, nunca valores
+    Console.WriteLine(
+        "Canal de SMS de emergência desativado: faltam " +
+        string.Join(", ", smsFaltantes) + ".");
+}
+
+// Canal de ligação de emergência (Fase 7, task 7.4): Twilio voz, só
+// fallback quando e-mail + WhatsApp + SMS falham os três (RF-703.2);
+// sem TWILIO_* completo, canal desativado sem derrubar a API (RF-708.2)
+var ligacaoOptions = LigacaoEmergenciaOptions.FromEnvironment(out var ligacaoFaltantes);
+if (ligacaoOptions is not null)
+{
+    builder.Services.AddSingleton<ILigacaoEmergenciaService>(sp =>
+        new TwilioLigacaoEmergenciaService(
+            ligacaoOptions,
+            new TwilioTransporteLigacao(
+                ligacaoOptions,
+                new HttpClient { Timeout = Timeout.InfiniteTimeSpan }),
+            sp.GetRequiredService<ILogger<TwilioLigacaoEmergenciaService>>()));
+}
+else
+{
+    builder.Services.AddSingleton<ILigacaoEmergenciaService, LigacaoEmergenciaDesativadoService>();
+    // Só os nomes das variáveis faltantes, nunca valores
+    Console.WriteLine(
+        "Canal de ligação de emergência desativado: faltam " +
+        string.Join(", ", ligacaoFaltantes) + ".");
+}
+
+// Worker de episódios de emergência (Fase 7, task 7.5): máquina de
+// estados do backup-original sobre os canais 7.1-7.4; com todos os
+// canais desativados sobe sem enviar nada (RF-708.2)
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IEpisodiosEmergenciaRepository, PostgresEpisodiosEmergenciaRepository>();
+// Histórico consultável (task 7.6): mesma tabela, só leitura — base
+// do dashboard da Fase 8; sem endpoint nesta task
+builder.Services.AddScoped<IHistoricoNotificacoesEmergenciaRepository, PostgresEpisodiosEmergenciaRepository>();
+builder.Services.AddScoped<IEpisodiosEmergenciaService, EpisodiosEmergenciaService>();
+builder.Services.AddSingleton<RetornoEmergenciaTrigger>();
+builder.Services.AddHostedService<NotificacaoMulticanalEmergenciaWorker>();
 
 // JWT Bearer — lê de env var com fallback para Jwt:Secret na configuração
 var jwtSecret =
