@@ -108,7 +108,7 @@ public class TesteEnvioInternoController : ControllerBase
     /// Comparação em tempo constante: compara os SHA-256 dos dois lados,
     /// então nem o comprimento do segredo vaza pelo tempo de resposta.
     /// </summary>
-    internal static bool SegredoConfere(string? apresentado, string esperado)
+    public static bool SegredoConfere(string? apresentado, string esperado)
     {
         if (string.IsNullOrEmpty(apresentado))
             return false;
