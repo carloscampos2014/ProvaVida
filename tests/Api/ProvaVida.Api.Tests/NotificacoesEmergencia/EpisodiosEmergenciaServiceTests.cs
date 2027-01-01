@@ -118,7 +118,6 @@ public class EpisodiosEmergenciaServiceTests
         public string? UltimoDestino { get; private set; }
         public int Avisos { get; private set; }
         public int Retornos { get; private set; }
-        public string? UltimoDestino { get; private set; }
 
         private ResultadoEnvioEmail Resultado(string destino)
         {
@@ -164,6 +163,7 @@ public class EpisodiosEmergenciaServiceTests
         public int Acionamentos { get; private set; }
         public int Avisos { get; private set; }
         public int Retornos { get; private set; }
+        public string? UltimoDestino { get; private set; }
 
         private ResultadoEnvioWhatsApp Resultado() => Status switch
         {
