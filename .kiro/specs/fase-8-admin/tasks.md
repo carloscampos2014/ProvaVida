@@ -60,15 +60,22 @@
 
 ## 8.3 — Dashboard notificações
 
-- [ ] Leitura do histórico no Admin (query própria espelhando a 7.6,
+- [x] Leitura do histórico no Admin (query própria espelhando a 7.6,
       leitura do design; ou mover para `Shared` se o Carlos preferir),
       filtros usuário/período/estado, paginação 200/500, destino
       mascarado
-- [ ] Tela de notificações: episódios e tentativas, mais recentes
+- [x] Tela de notificações: episódios e tentativas, mais recentes
       primeiro, erro sem segredo, sem corpo de mensagem
-- [ ] Testes de integração (filtros combinados, ordem, vazio, máscara)
+- [x] Testes de integração (filtros combinados, ordem, vazio, máscara)
 - **Aceite:** o que a 7.5 registrou aparece na tela sem tocar na
       máquina de estados
+
+- Leituras da implementação (2027-01-01): query própria no Admin
+  (leitura (a) do design), filtros também por episódio D como na 7.6;
+  tela em `notificacoes` (atalho `?usuario=` da 8.2 funciona) com
+  filtros de estado/período/D, linha de episódio destacada e link de
+  volta ao usuário; período da tela é dia America/Sao_Paulo com fim
+  exclusivo. Visual Blazor só o teste manual do Carlos prova.
 
 ## 8.4 — Dashboard check-ins
 
