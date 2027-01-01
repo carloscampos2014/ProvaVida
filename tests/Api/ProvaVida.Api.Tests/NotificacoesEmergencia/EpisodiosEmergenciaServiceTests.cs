@@ -155,6 +155,11 @@ public class EpisodiosEmergenciaServiceTests
             Retornos++;
             return Task.FromResult(Resultado(destino));
         }
+
+        public Task<ResultadoEnvioEmail> EnviarTesteAsync(
+            string destino,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Resultado(destino));
     }
 
     private sealed class WhatsAppFake : IWhatsAppEmergenciaService
@@ -196,6 +201,11 @@ public class EpisodiosEmergenciaServiceTests
             Retornos++;
             return Task.FromResult(Resultado());
         }
+
+        public Task<ResultadoEnvioWhatsApp> EnviarTesteAsync(
+            string destino,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Resultado());
     }
 
     private sealed class SmsFake : ISmsEmergenciaService
@@ -228,6 +238,11 @@ public class EpisodiosEmergenciaServiceTests
             Retornos++;
             return Task.FromResult(Resultado());
         }
+
+        public Task<ResultadoEnvioSms> EnviarTesteAsync(
+            string destino,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Resultado());
     }
 
     private sealed class LigacaoFake : ILigacaoEmergenciaService
@@ -253,6 +268,12 @@ public class EpisodiosEmergenciaServiceTests
             };
             return Task.FromResult(resultado);
         }
+
+        public Task<ResultadoLigacaoEmergencia> LigarTesteAsync(
+            string destino,
+            CancellationToken cancellationToken = default) =>
+            LigarAcionamentoContatoAsync(
+                destino, string.Empty, default, cancellationToken);
     }
 
     private sealed class Cenario

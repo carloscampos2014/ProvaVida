@@ -56,6 +56,16 @@ public sealed class TwilioSmsEmergenciaService : ISmsEmergenciaService
             "aviso de retorno",
             cancellationToken);
 
+    /// <inheritdoc />
+    public Task<ResultadoEnvioSms> EnviarTesteAsync(
+        string destino,
+        CancellationToken cancellationToken = default) =>
+        EnviarAsync(
+            destino,
+            TemplatesTesteEnvio.TextoSms,
+            "teste do Admin",
+            cancellationToken);
+
     private async Task<ResultadoEnvioSms> EnviarAsync(
         string destino,
         string texto,

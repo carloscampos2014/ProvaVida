@@ -10,11 +10,15 @@ namespace ProvaVida.Api.Application.NotificacoesEmergencia;
 public sealed class EmailEmergenciaDesativadoService : IEmailEmergenciaService
 {
     private readonly ILogger<EmailEmergenciaDesativadoService> _logger;
+    private readonly IReadOnlyList<string>? _faltantes;
 
     /// <summary>Inicializa o serviço desativado.</summary>
-    public EmailEmergenciaDesativadoService(ILogger<EmailEmergenciaDesativadoService> logger)
+    public EmailEmergenciaDesativadoService(
+        ILogger<EmailEmergenciaDesativadoService> logger,
+        IReadOnlyList<string>? faltantes = null)
     {
         _logger = logger;
+        _faltantes = faltantes;
     }
 
     /// <inheritdoc />
@@ -40,11 +44,17 @@ public sealed class EmailEmergenciaDesativadoService : IEmailEmergenciaService
         CancellationToken cancellationToken = default) =>
         DesativadoAsync("aviso de retorno");
 
+    /// <inheritdoc />
+    public Task<ResultadoEnvioEmail> EnviarTesteAsync(
+        string destino,
+        CancellationToken cancellationToken = default) =>
+        DesativadoAsync("teste do Admin");
+
     private Task<ResultadoEnvioEmail> DesativadoAsync(string tipo)
     {
         _logger.LogWarning(
             "E-mail de emergência ({Tipo}) não enviado: canal desativado, credencial EMAIL_* não configurada.",
             tipo);
-        return Task.FromResult(ResultadoEnvioEmail.Desativado());
+        return Task.FromResult(ResultadoEnvioEmail.Desativado(_faltantes));
     }
 }

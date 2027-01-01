@@ -18,6 +18,11 @@ namespace ProvaVida.Api.Infrastructure.NotificacoesEmergencia;
 /// <param name="TemplateAvisoUsuario">Content SID do template do aviso da camada 2 ao usuário.</param>
 /// <param name="TemplateRetornoContato">Content SID do template de aviso de retorno ao contato.</param>
 /// <param name="TimeoutSegundos">Timeout próprio do envio (design: 30s).</param>
+/// <param name="TemplateTeste">
+/// Content SID do template de teste do Admin (Fase 8, task 8.5), opcional:
+/// sem ele só o teste de WhatsApp fica desativado — os envios de emergência
+/// não dependem dele.
+/// </param>
 public sealed record WhatsAppEmergenciaOptions(
     string AccountSid,
     string AuthToken,
@@ -25,7 +30,8 @@ public sealed record WhatsAppEmergenciaOptions(
     string TemplateAcionamentoContato,
     string TemplateAvisoUsuario,
     string TemplateRetornoContato,
-    int TimeoutSegundos = 30)
+    int TimeoutSegundos = 30,
+    string? TemplateTeste = null)
 {
     /// <summary>Nomes das variáveis de ambiente exigidas para ativar o canal.</summary>
     public static readonly string[] VariaveisObrigatorias =
@@ -75,7 +81,11 @@ public sealed record WhatsAppEmergenciaOptions(
             remetenteE164,
             valores["TWILIO_WHATSAPP_TEMPLATE_CONTATO"]!.Trim(),
             valores["TWILIO_WHATSAPP_TEMPLATE_AVISO_USUARIO"]!.Trim(),
-            valores["TWILIO_WHATSAPP_TEMPLATE_RETORNO"]!.Trim());
+            valores["TWILIO_WHATSAPP_TEMPLATE_RETORNO"]!.Trim(),
+            TemplateTeste: string.IsNullOrWhiteSpace(
+                    lerVariavel("TWILIO_WHATSAPP_TEMPLATE_TESTE"))
+                ? null
+                : lerVariavel("TWILIO_WHATSAPP_TEMPLATE_TESTE")!.Trim());
     }
 
     /// <summary>Lê as opções do ambiente do processo; <c>null</c> = canal desativado.</summary>

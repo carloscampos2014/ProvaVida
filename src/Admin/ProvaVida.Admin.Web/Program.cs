@@ -32,6 +32,17 @@ builder.Services.AddScoped<IAdminUsuariosQueryService, AdminUsuariosQueryService
 builder.Services.AddScoped<IAdminNotificacoesQueryService, AdminNotificacoesQueryService>();
 builder.Services.AddScoped<IAdminCheckinsQueryService, AdminCheckinsQueryService>();
 
+// Testes de envio (Fase 8, task 8.5): cliente do endpoint interno da API
+// (PROVAVIDA_API_URL + ADMIN_TESTE_ENVIO_SEGREDO) e leitura dos recentes.
+// Sem configuração, o cliente devolve desativado nomeando o que falta.
+var testeEnvioOptions = AdminTesteEnvioOptions.FromEnvironment();
+builder.Services.AddSingleton(testeEnvioOptions);
+builder.Services.AddScoped<IAdminTesteEnvioClient>(sp =>
+    new AdminTesteEnvioClient(
+        new HttpClient { Timeout = TimeSpan.FromSeconds(200) },
+        sp.GetRequiredService<AdminTesteEnvioOptions>()));
+builder.Services.AddScoped<IAdminTestesEnvioQueryService, AdminTestesEnvioQueryService>();
+
 // ── Blazor Server ──────────────────────────────────────────────────────────────
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();

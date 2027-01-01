@@ -11,12 +11,15 @@ namespace ProvaVida.Api.Application.NotificacoesEmergencia;
 public sealed class WhatsAppEmergenciaDesativadoService : IWhatsAppEmergenciaService
 {
     private readonly ILogger<WhatsAppEmergenciaDesativadoService> _logger;
+    private readonly IReadOnlyList<string>? _faltantes;
 
     /// <summary>Inicializa o serviço desativado.</summary>
     public WhatsAppEmergenciaDesativadoService(
-        ILogger<WhatsAppEmergenciaDesativadoService> logger)
+        ILogger<WhatsAppEmergenciaDesativadoService> logger,
+        IReadOnlyList<string>? faltantes = null)
     {
         _logger = logger;
+        _faltantes = faltantes;
     }
 
     /// <inheritdoc />
@@ -42,12 +45,18 @@ public sealed class WhatsAppEmergenciaDesativadoService : IWhatsAppEmergenciaSer
         CancellationToken cancellationToken = default) =>
         DesativadoAsync("aviso de retorno");
 
+    /// <inheritdoc />
+    public Task<ResultadoEnvioWhatsApp> EnviarTesteAsync(
+        string destino,
+        CancellationToken cancellationToken = default) =>
+        DesativadoAsync("teste do Admin");
+
     private Task<ResultadoEnvioWhatsApp> DesativadoAsync(string tipo)
     {
         _logger.LogWarning(
             "WhatsApp de emergência ({Tipo}) não enviado: canal desativado, " +
             "credencial/template TWILIO_* não configurado.",
             tipo);
-        return Task.FromResult(ResultadoEnvioWhatsApp.Desativado());
+        return Task.FromResult(ResultadoEnvioWhatsApp.Desativado(_faltantes));
     }
 }

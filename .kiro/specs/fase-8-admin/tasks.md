@@ -97,16 +97,30 @@
 
 ## 8.5 — Testes de envio
 
-- [ ] Endpoint interno na API para disparo de teste (segredo
+- [x] Endpoint interno na API para disparo de teste (segredo
       compartilhado em variável de ambiente, comparação em tempo
       constante), usando os canais da Fase 7 com texto de teste fixo;
       canal desativado devolve desativado com as variáveis que faltam
-- [ ] Registro do disparo manual (tabela nova, migration no próximo
+- [x] Registro do disparo manual (tabela nova, migration no próximo
       número livre após a V006 — confirmar) fora da tabela de episódios
-- [ ] Tela de testes: canal, destino digitado, confirmação mostrando
+- [x] Tela de testes: canal, destino digitado, confirmação mostrando
       destino, resultado tipado exibido; testes recentes listados
-- [ ] Testes com canais fake na API (segredo errado não envia,
+- [x] Testes com canais fake na API (segredo errado não envia,
       desativado, sucesso/falha) e no Admin; nenhum envio real
+  - Leituras da implementação (2027-01-01): segredo em
+    `ADMIN_TESTE_ENVIO_SEGREDO` (mesma variável na API e no Admin),
+    header `X-ProvaVida-Admin-Segredo`, rota `POST /interno/testes-envio`;
+    sem segredo na API a rota responde 404 (fechada), segredo errado 401,
+    comparação em tempo constante sobre SHA-256. Admin lê
+    `PROVAVIDA_API_URL` + o segredo; sem configuração devolve desativado
+    nomeando as variáveis. Registro em `testes_envio_admin` (V007,
+    próximo número livre confirmado), só destino mascarado. WhatsApp de
+    teste usa template Meta próprio opcional
+    (`TWILIO_WHATSAPP_TEMPLATE_TESTE`): sem ele só o teste fica desativado,
+    emergência não depende dele. Trava contra disparo repetido: mesmo
+    canal+destino em 60s devolve o resultado anterior sem reenviar
+    (memória do processo). Textos fixos em `TemplatesTesteEnvio`,
+    identificando-se como teste nos 4 canais.
 - **Aceite:** testar canal sem esperar episódio nem poluir o histórico
       de emergência
 

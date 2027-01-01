@@ -39,4 +39,14 @@ public interface ILigacaoEmergenciaService
         string nomeUsuario,
         DateOnly dataUltimoCheckin,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Ligação de teste disparada pelo Admin (Fase 8, task 8.5, RF-805):
+    /// texto fixo de teste lido uma vez
+    /// (<see cref="TemplatesTesteEnvio.TextoLigacao"/>), mesmo desfecho
+    /// tipado do acionamento.
+    /// </summary>
+    Task<ResultadoLigacaoEmergencia> LigarTesteAsync(
+        string destino,
+        CancellationToken cancellationToken = default);
 }

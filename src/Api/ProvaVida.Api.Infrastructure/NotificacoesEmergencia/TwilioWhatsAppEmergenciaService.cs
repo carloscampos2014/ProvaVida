@@ -70,6 +70,30 @@ public sealed class TwilioWhatsAppEmergenciaService : IWhatsAppEmergenciaService
             "aviso de retorno",
             cancellationToken);
 
+    /// <inheritdoc />
+    public Task<ResultadoEnvioWhatsApp> EnviarTesteAsync(
+        string destino,
+        CancellationToken cancellationToken = default)
+    {
+        // Template de teste é opcional e separado: sem ele, só o teste
+        // fica desativado (nomeando a variável, RF-805.3); emergência segue.
+        if (string.IsNullOrWhiteSpace(_options.TemplateTeste))
+        {
+            _logger.LogWarning(
+                "Teste de WhatsApp do Admin não enviado: template de " +
+                "teste não configurado.");
+            return Task.FromResult(ResultadoEnvioWhatsApp.Desativado(
+                ["TWILIO_WHATSAPP_TEMPLATE_TESTE"]));
+        }
+
+        return EnviarAsync(
+            destino,
+            _options.TemplateTeste,
+            [],
+            "teste do Admin",
+            cancellationToken);
+    }
+
     private async Task<ResultadoEnvioWhatsApp> EnviarAsync(
         string destino,
         string templateId,

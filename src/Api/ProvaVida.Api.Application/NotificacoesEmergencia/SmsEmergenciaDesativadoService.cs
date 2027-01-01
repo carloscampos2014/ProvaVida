@@ -11,12 +11,15 @@ namespace ProvaVida.Api.Application.NotificacoesEmergencia;
 public sealed class SmsEmergenciaDesativadoService : ISmsEmergenciaService
 {
     private readonly ILogger<SmsEmergenciaDesativadoService> _logger;
+    private readonly IReadOnlyList<string>? _faltantes;
 
     /// <summary>Inicializa o serviço desativado.</summary>
     public SmsEmergenciaDesativadoService(
-        ILogger<SmsEmergenciaDesativadoService> logger)
+        ILogger<SmsEmergenciaDesativadoService> logger,
+        IReadOnlyList<string>? faltantes = null)
     {
         _logger = logger;
+        _faltantes = faltantes;
     }
 
     /// <inheritdoc />
@@ -35,12 +38,18 @@ public sealed class SmsEmergenciaDesativadoService : ISmsEmergenciaService
         CancellationToken cancellationToken = default) =>
         DesativadoAsync("aviso de retorno");
 
+    /// <inheritdoc />
+    public Task<ResultadoEnvioSms> EnviarTesteAsync(
+        string destino,
+        CancellationToken cancellationToken = default) =>
+        DesativadoAsync("teste do Admin");
+
     private Task<ResultadoEnvioSms> DesativadoAsync(string tipo)
     {
         _logger.LogWarning(
             "SMS de emergência ({Tipo}) não enviado: canal desativado, " +
             "credencial/remetente TWILIO_* não configurado.",
             tipo);
-        return Task.FromResult(ResultadoEnvioSms.Desativado());
+        return Task.FromResult(ResultadoEnvioSms.Desativado(_faltantes));
     }
 }

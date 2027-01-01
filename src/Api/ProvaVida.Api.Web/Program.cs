@@ -4,6 +4,7 @@ using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 using ProvaVida.Api.Application.NotificacoesEmergencia;
 using ProvaVida.Api.Application.Services;
+using ProvaVida.Api.Web.Controllers;
 using ProvaVida.Api.Domain.Interfaces;
 using ProvaVida.Api.Infrastructure;
 using ProvaVida.Api.Infrastructure.Data;
@@ -58,7 +59,10 @@ if (emailOptions is not null)
 }
 else
 {
-    builder.Services.AddSingleton<IEmailEmergenciaService, EmailEmergenciaDesativadoService>();
+    builder.Services.AddSingleton<IEmailEmergenciaService>(sp =>
+        new EmailEmergenciaDesativadoService(
+            sp.GetRequiredService<ILogger<EmailEmergenciaDesativadoService>>(),
+            emailFaltantes));
     // Só os nomes das variáveis faltantes, nunca valores
     Console.WriteLine(
         "Canal de e-mail de emergência desativado: faltam " +
@@ -81,7 +85,10 @@ if (whatsAppOptions is not null)
 }
 else
 {
-    builder.Services.AddSingleton<IWhatsAppEmergenciaService, WhatsAppEmergenciaDesativadoService>();
+    builder.Services.AddSingleton<IWhatsAppEmergenciaService>(sp =>
+        new WhatsAppEmergenciaDesativadoService(
+            sp.GetRequiredService<ILogger<WhatsAppEmergenciaDesativadoService>>(),
+            whatsAppFaltantes));
     // Só os nomes das variáveis faltantes, nunca valores
     Console.WriteLine(
         "Canal de WhatsApp de emergência desativado: faltam " +
@@ -104,7 +111,10 @@ if (smsOptions is not null)
 }
 else
 {
-    builder.Services.AddSingleton<ISmsEmergenciaService, SmsEmergenciaDesativadoService>();
+    builder.Services.AddSingleton<ISmsEmergenciaService>(sp =>
+        new SmsEmergenciaDesativadoService(
+            sp.GetRequiredService<ILogger<SmsEmergenciaDesativadoService>>(),
+            smsFaltantes));
     // Só os nomes das variáveis faltantes, nunca valores
     Console.WriteLine(
         "Canal de SMS de emergência desativado: faltam " +
@@ -127,7 +137,10 @@ if (ligacaoOptions is not null)
 }
 else
 {
-    builder.Services.AddSingleton<ILigacaoEmergenciaService, LigacaoEmergenciaDesativadoService>();
+    builder.Services.AddSingleton<ILigacaoEmergenciaService>(sp =>
+        new LigacaoEmergenciaDesativadoService(
+            sp.GetRequiredService<ILogger<LigacaoEmergenciaDesativadoService>>(),
+            ligacaoFaltantes));
     // Só os nomes das variáveis faltantes, nunca valores
     Console.WriteLine(
         "Canal de ligação de emergência desativado: faltam " +
@@ -145,6 +158,22 @@ builder.Services.AddScoped<IHistoricoNotificacoesEmergenciaRepository, PostgresE
 builder.Services.AddScoped<IEpisodiosEmergenciaService, EpisodiosEmergenciaService>();
 builder.Services.AddSingleton<RetornoEmergenciaTrigger>();
 builder.Services.AddHostedService<NotificacaoMulticanalEmergenciaWorker>();
+
+// Teste de envio do Admin (Fase 8, task 8.5): endpoint interno protegido
+// por segredo compartilhado (ADMIN_TESTE_ENVIO_SEGREDO); sem segredo, a
+// rota responde 404. Serviço singleton por causa da trava contra disparo
+// repetido em memória; repositório stateless também singleton.
+var testeEnvioOptions = TesteEnvioInternoOptions.FromEnvironment();
+builder.Services.AddSingleton(testeEnvioOptions);
+if (testeEnvioOptions.Segredo is null)
+{
+    // Só o nome da variável, nunca valor
+    Console.WriteLine(
+        "Endpoint interno de teste de envio fechado: falta " +
+        TesteEnvioInternoOptions.VariavelSegredo + ".");
+}
+builder.Services.AddSingleton<ITestesEnvioRepository, PostgresTestesEnvioRepository>();
+builder.Services.AddSingleton<ITesteEnvioService, TesteEnvioService>();
 
 // JWT Bearer — lê de env var com fallback para Jwt:Secret na configuração
 var jwtSecret =

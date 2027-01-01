@@ -41,17 +41,38 @@ public sealed class TwilioLigacaoEmergenciaService : ILigacaoEmergenciaService
     }
 
     /// <inheritdoc />
-    public async Task<ResultadoLigacaoEmergencia> LigarAcionamentoContatoAsync(
+    public Task<ResultadoLigacaoEmergencia> LigarAcionamentoContatoAsync(
         string destino,
         string nomeUsuario,
         DateOnly dataUltimoCheckin,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        LigarAsync(
+            destino,
+            TemplatesLigacaoEmergencia.TwimlAcionamentoContato(nomeUsuario),
+            "emergência",
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ResultadoLigacaoEmergencia> LigarTesteAsync(
+        string destino,
+        CancellationToken cancellationToken = default) =>
+        LigarAsync(
+            destino,
+            TemplatesTesteEnvio.TwimlLigacao(),
+            "teste do Admin",
+            cancellationToken);
+
+    private async Task<ResultadoLigacaoEmergencia> LigarAsync(
+        string destino,
+        string twiml,
+        string tipo,
+        CancellationToken cancellationToken)
     {
         if (!TelefoneE164.TryNormalizar(destino, out var destinoE164))
         {
             _logger.LogWarning(
-                "Ligação de emergência não feita: destino inválido {Destino}.",
-                MascararDestino(destino));
+                "Ligação ({Tipo}) não feita: destino inválido {Destino}.",
+                tipo, MascararDestino(destino));
             return ResultadoLigacaoEmergencia.Falhou(
                 "Destino de ligação inválido.");
         }
@@ -64,16 +85,14 @@ public sealed class TwilioLigacaoEmergenciaService : ILigacaoEmergenciaService
         try
         {
             var provedorId = await _transporte.IniciarLigacaoAsync(
-                destinoE164,
-                TemplatesLigacaoEmergencia.TwimlAcionamentoContato(nomeUsuario),
-                vinculado.Token);
+                destinoE164, twiml, vinculado.Token);
 
             var resultado = await AguardarDesfechoAsync(
                 provedorId, vinculado.Token);
 
             _logger.LogInformation(
-                "Ligação de emergência para {Destino}: {Status}.",
-                MascararDestino(destinoE164), resultado.Status);
+                "Ligação ({Tipo}) para {Destino}: {Status}.",
+                tipo, MascararDestino(destinoE164), resultado.Status);
             return resultado;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -87,9 +106,9 @@ public sealed class TwilioLigacaoEmergenciaService : ILigacaoEmergenciaService
             // dentro do timeout, conta como falha — a 2ª tentativa é
             // espaçada (7.5), então não vira ligação dupla em cima da outra.
             _logger.LogWarning(
-                "Ligação de emergência para {Destino} estourou o timeout " +
+                "Ligação ({Tipo}) para {Destino} estourou o timeout " +
                 "de {Timeout}s aguardando o desfecho.",
-                MascararDestino(destinoE164), _options.TimeoutSegundos);
+                tipo, MascararDestino(destinoE164), _options.TimeoutSegundos);
             return ResultadoLigacaoEmergencia.Falhou(
                 $"Timeout de {_options.TimeoutSegundos}s aguardando o " +
                 "desfecho da ligação.");
@@ -98,8 +117,8 @@ public sealed class TwilioLigacaoEmergenciaService : ILigacaoEmergenciaService
         {
             // Só tipo + mensagem do provedor: sem credencial, sem corpo.
             _logger.LogWarning(
-                "Ligação de emergência para {Destino} falhou: {Erro}",
-                MascararDestino(destinoE164), ex.Message);
+                "Ligação ({Tipo}) para {Destino} falhou: {Erro}",
+                tipo, MascararDestino(destinoE164), ex.Message);
             return ResultadoLigacaoEmergencia.Falhou(
                 $"{ex.GetType().Name}: {ex.Message}");
         }

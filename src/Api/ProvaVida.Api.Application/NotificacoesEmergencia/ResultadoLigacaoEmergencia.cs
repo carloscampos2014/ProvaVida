@@ -54,9 +54,17 @@ public sealed record ResultadoLigacaoEmergencia(
     public static ResultadoLigacaoEmergencia Falhou(string erro) =>
         new(StatusLigacaoEmergencia.Falhou, null, erro, null);
 
-    /// <summary>Canal desativado por falta de configuração; nenhuma rede foi tocada.</summary>
-    public static ResultadoLigacaoEmergencia Desativado() =>
+    /// <summary>
+    /// Canal desativado por falta de configuração; nenhuma rede foi tocada.
+    /// <paramref name="faltantes"/> lista só os nomes das variáveis que
+    /// faltam (RF-805.3), nunca valores.
+    /// </summary>
+    public static ResultadoLigacaoEmergencia Desativado(
+        IReadOnlyList<string>? faltantes = null) =>
         new(StatusLigacaoEmergencia.Desativado, null,
-            "Canal de ligação desativado: credencial/remetente não configurado.",
+            faltantes is { Count: > 0 }
+                ? "Canal de ligação desativado: faltam " +
+                  string.Join(", ", faltantes) + "."
+                : "Canal de ligação desativado: credencial/remetente não configurado.",
             null);
 }
