@@ -1,0 +1,136 @@
+@page "/usuarios/{Id:guid}/checkins"
+@rendermode InteractiveServer
+@using System.Globalization
+@using ProvaVida.Admin.Application.Dtos
+@using ProvaVida.Admin.Application.Queries
+@inject IAdminCheckinsQueryService CheckinsQuery
+
+<PageTitle>Check-ins — ProvaVida Admin</PageTitle>
+
+@if (_erro is not null)
+{
+    <p class="text-danger">Não foi possível carregar os check-ins: @_erro</p>
+}
+else if (!_carregado)
+{
+    <p>Carregando…</p>
+}
+else if (_dados is null)
+{
+    <h1>Usuário não encontrado</h1>
+    <p><a href="usuarios">Voltar para a lista</a></p>
+}
+else
+{
+    <h1>Check-ins de @_dados.UsuarioNome</h1>
+
+    @if (_dados.CheckinAtrasado)
+    {
+        <p class="text-warning">
+            Check-in atrasado (critério da Fase 7: sem check-in ontem nem hoje).
+        </p>
+    }
+    <dl>
+        <dt>Último check-in</dt>
+        <dd>
+            @(_dados.UltimoCheckin?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "nunca")
+            @if (_dados.DiasDesdeUltimoCheckin is int dias)
+            {
+                <span>(há @dias dia(s))</span>
+            }
+        </dd>
+        <dt>Último sinal do aparelho</dt>
+        <dd>@(_dados.UltimoHeartbeat is null ? "—" : FormatarInstante(_dados.UltimoHeartbeat.Value))</dd>
+    </dl>
+    <p>Localização não é exibida nesta fase.</p>
+
+    <p>
+        <label>De <input type="date" @bind="_de" /></label>
+        <label>Até <input type="date" @bind="_ate" /></label>
+        <button class="btn btn-primary btn-sm" @onclick="BuscarAsync">Buscar</button>
+        <a href="usuarios/@_dados.UsuarioId">voltar ao usuário</a> ·
+        <a href="notificacoes?usuario=@_dados.UsuarioId">notificações deste usuário</a>
+    </p>
+
+    @if (_dados.Itens.Count == 0)
+    {
+        <p>Nenhum check-in encontrado.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr><th>Data (aparelho)</th><th>Chegou ao servidor</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var item in _dados.Itens)
+                {
+                    <tr>
+                        <td>@item.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)</td>
+                        <td>@FormatarInstante(item.CriadoEm)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p>
+            @_dados.Total registro(s) — página @_dados.Pagina de @_dados.TotalPaginas
+            <button class="btn btn-outline-primary btn-sm" disabled="@(_dados.Pagina <= 1)"
+                    @onclick="() => MudarPaginaAsync(_dados.Pagina - 1)">Anterior</button>
+            <button class="btn btn-outline-primary btn-sm" disabled="@(_dados.Pagina >= _dados.TotalPaginas)"
+                    @onclick="() => MudarPaginaAsync(_dados.Pagina + 1)">Próxima</button>
+        </p>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private CheckinsUsuarioAdminDto? _dados;
+    private string? _erro;
+    private bool _carregado;
+    private DateOnly? _de;
+    private DateOnly? _ate;
+    private int _paginaAtual = 1;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task BuscarAsync()
+    {
+        _paginaAtual = 1;
+        await CarregarAsync();
+    }
+
+    private async Task MudarPaginaAsync(int pagina)
+    {
+        _paginaAtual = pagina;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        var resultado = await CheckinsQuery.ListarDoUsuarioAsync(
+            new FiltroCheckinsAdmin
+            {
+                UsuarioId = Id,
+                De = _de,
+                Ate = _ate,
+                Pagina = _paginaAtual,
+            });
+
+        if (resultado.Success)
+        {
+            _dados = resultado.Data;
+            _erro = null;
+        }
+        else
+        {
+            _erro = resultado.MessageErro;
+        }
+
+        _carregado = true;
+    }
+
+    private static string FormatarInstante(DateTimeOffset instante) =>
+        instante.ToOffset(TimeSpan.FromHours(-3))
+            .ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+}

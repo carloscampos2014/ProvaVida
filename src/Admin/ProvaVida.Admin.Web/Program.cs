@@ -30,6 +30,7 @@ builder.Services.AddSingleton<IDbConnectionFactory>(
 builder.Services.AddScoped<IAdminMetricasQueryService, AdminMetricasQueryService>();
 builder.Services.AddScoped<IAdminUsuariosQueryService, AdminUsuariosQueryService>();
 builder.Services.AddScoped<IAdminNotificacoesQueryService, AdminNotificacoesQueryService>();
+builder.Services.AddScoped<IAdminCheckinsQueryService, AdminCheckinsQueryService>();
 
 // ── Blazor Server ──────────────────────────────────────────────────────────────
 builder.Services.AddRazorComponents()

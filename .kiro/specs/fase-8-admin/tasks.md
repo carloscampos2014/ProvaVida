@@ -79,11 +79,21 @@
 
 ## 8.4 — Dashboard check-ins
 
-- [ ] Query de check-ins por usuário paginada (data local +
+- [x] Query de check-ins por usuário paginada (data local +
       `criado_em`) e último heartbeat
-- [ ] Tela/aba no detalhe do usuário, sem coordenada/mapa
-- [ ] Testes de integração da query
+- [x] Tela/aba no detalhe do usuário, sem coordenada/mapa
+- [x] Testes de integração da query
 - **Aceite:** histórico de um usuário conferível sem SQL na mão
+
+- Leituras da implementação (2027-01-01): tela própria em
+  `usuarios/{id}/checkins` (atalho da 8.2), cabeçalho com último
+  check-in, dias desde o último, último sinal do aparelho e atraso
+  pelo critério da Fase 7; período sobre a data local com extremos
+  inclusivos, paginação 50/200 (um check-in por dia); usuário
+  inexistente devolve `null` e sem check-in devolve página vazia;
+  latitude/longitude não são selecionadas na query nem existem nos
+  DTOs (teste de reflexão + integração com coordenada gravada).
+  Visual Blazor só o teste manual do Carlos prova.
 
 ## 8.5 — Testes de envio
 
