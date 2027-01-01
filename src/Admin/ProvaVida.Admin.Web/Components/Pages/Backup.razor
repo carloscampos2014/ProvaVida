@@ -1,0 +1,209 @@
+@page "/backup"
+@rendermode InteractiveServer
+@using System.Globalization
+@using ProvaVida.Admin.Application.Dtos
+@using ProvaVida.Admin.Application.Queries
+@inject IAdminBackupService BackupService
+
+<PageTitle>Backup — ProvaVida Admin</PageTitle>
+
+<h1>Backup</h1>
+
+<p>
+    Estado da pasta de backups do PostgreSQL e disparo manual com comando
+    fixo no servidor. Sem restore e sem download por esta tela — restaurar
+    é operação à mão, com roteiro.
+</p>
+
+@if (_estado is null)
+{
+    <p>Carregando…</p>
+}
+else
+{
+    @if (_estado.JanelaGracaAberta == true)
+    {
+        <div class="alert alert-warning">
+            Há episódio em janela de graça agora. Backup de banco pequeno é
+            leve, mas se puder esperar a janela fechar, melhor.
+        </div>
+    }
+
+    @if (!_estado.PastaExiste || _estado.Quantidade == 0)
+    {
+        <div class="alert alert-warning">
+            Nenhum backup conhecido em <strong>@_estado.Pasta</strong>
+            @(_estado.PastaExiste ? "(pasta existe, vazia)" : "(pasta ainda não existe)").
+            Na linha atual não há rotina automática de backup — o disparo
+            abaixo cria o primeiro.
+        </div>
+    }
+    else
+    {
+        <p>
+            Último backup: <strong>@_estado.Ultimo!.Nome</strong>
+            em @FormatarInstante(_estado.Ultimo.CriadoEm),
+            @FormatarTamanho(_estado.Ultimo.TamanhoBytes).
+            <br />
+            @_estado.Quantidade backup(s) em @_estado.Pasta,
+            @FormatarTamanho(_estado.TamanhoTotalBytes) no total,
+            retenção dos últimos @_estado.Retencao.
+        </p>
+
+        <table class="table">
+            <thead>
+                <tr><th>Arquivo</th><th>Quando</th><th>Tamanho</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var arquivo in _estado.Recentes)
+                {
+                    <tr>
+                        <td>@arquivo.Nome</td>
+                        <td>@FormatarInstante(arquivo.CriadoEm)</td>
+                        <td>@FormatarTamanho(arquivo.TamanhoBytes)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@if (!_confirmando)
+{
+    <button class="btn btn-primary btn-sm" @onclick="() => _confirmando = true">
+        Disparar backup agora…
+    </button>
+}
+else
+{
+    <div class="alert alert-warning">
+        Confirmar o backup manual do banco agora? Roda o pg_dump no
+        servidor e aplica a retenção dos últimos @(_estado?.Retencao).
+        <button class="btn btn-danger btn-sm" @onclick="DispararAsync"
+                disabled="@_disparando">
+            @(_disparando ? "Rodando…" : "Confirmar backup")
+        </button>
+        <button class="btn btn-secondary btn-sm"
+                @onclick="() => _confirmando = false" disabled="@_disparando">
+            Cancelar
+        </button>
+    </div>
+}
+
+@if (_erro is not null)
+{
+    <p class="text-danger">@_erro</p>
+}
+else if (_resultado is not null)
+{
+    <div class="alert @(_resultado.Status == "sucesso" ? "alert-success" : "alert-warning")">
+        <strong>@_resultado.Status</strong>
+        @if (_resultado.Arquivo is not null)
+        {
+            <span>· @_resultado.Arquivo</span>
+        }
+        @if (_resultado.TamanhoBytes is not null)
+        {
+            <span>· @FormatarTamanho(_resultado.TamanhoBytes.Value)</span>
+        }
+        <span>· @_resultado.DuracaoMs ms</span>
+        @if (_resultado.Erro is not null)
+        {
+            <span>· @_resultado.Erro</span>
+        }
+    </div>
+}
+
+<h2>Disparos recentes</h2>
+
+@if (_recentes is null)
+{
+    <p>Carregando…</p>
+}
+else if (_recentes.Count == 0)
+{
+    <p>Nenhum disparo manual registrado ainda.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Quando</th><th>Status</th><th>Arquivo</th>
+                <th>Tamanho</th><th>Duração</th><th>Erro</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in _recentes)
+            {
+                <tr>
+                    <td>@FormatarInstante(item.CriadoEm)</td>
+                    <td>@item.Status</td>
+                    <td>@(item.Arquivo ?? "—")</td>
+                    <td>@(item.TamanhoBytes is null ? "—" : FormatarTamanho(item.TamanhoBytes.Value))</td>
+                    <td>@(item.DuracaoMs is null ? "—" : $"{item.DuracaoMs} ms")</td>
+                    <td>@(item.Erro ?? "—")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private EstadoBackupAdminDto? _estado;
+    private IReadOnlyList<BackupRecenteAdminDto>? _recentes;
+    private ResultadoBackupAdminDto? _resultado;
+    private string? _erro;
+    private bool _confirmando;
+    private bool _disparando;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task DispararAsync()
+    {
+        _disparando = true;
+        try
+        {
+            var resultado = await BackupService.DispararAsync();
+            if (resultado.Success)
+            {
+                _resultado = resultado.Data;
+                _erro = null;
+            }
+            else
+            {
+                _resultado = null;
+                _erro = resultado.MessageErro;
+            }
+        }
+        finally
+        {
+            _disparando = false;
+            _confirmando = false;
+        }
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        var estado = await BackupService.ObterEstadoAsync();
+        if (estado.Success)
+            _estado = estado.Data;
+        else
+            _erro ??= estado.MessageErro;
+
+        var recentes = await BackupService.ListarRecentesAsync();
+        _recentes = recentes.Success ? recentes.Data : [];
+    }
+
+    private static string FormatarInstante(DateTimeOffset instante) =>
+        instante.ToOffset(TimeSpan.FromHours(-3))
+            .ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+
+    private static string FormatarTamanho(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:F1} KB",
+        _ => $"{bytes / (1024.0 * 1024):F1} MB",
+    };
+}

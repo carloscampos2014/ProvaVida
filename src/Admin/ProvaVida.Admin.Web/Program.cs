@@ -43,6 +43,18 @@ builder.Services.AddScoped<IAdminTesteEnvioClient>(sp =>
         sp.GetRequiredService<AdminTesteEnvioOptions>()));
 builder.Services.AddScoped<IAdminTestesEnvioQueryService, AdminTestesEnvioQueryService>();
 
+// Backup (Fase 8, task 8.6): estado da pasta + disparo manual com comando
+// fixo. Singleton porque a trava de "um backup por vez" mora no serviço.
+// Pasta/retenção por BACKUP_PASTA/BACKUP_RETENCAO, padrões do
+// backup-original (/opt/provavida/backups, últimos 30).
+var backupOptions = AdminBackupOptions.FromEnvironment();
+builder.Services.AddSingleton(backupOptions);
+builder.Services.AddSingleton<IAdminBackupService>(sp =>
+    new AdminBackupService(
+        sp.GetRequiredService<AdminBackupOptions>(),
+        string.IsNullOrWhiteSpace(connectionString) ? null : connectionString,
+        sp.GetRequiredService<IDbConnectionFactory>()));
+
 // ── Blazor Server ──────────────────────────────────────────────────────────────
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();

@@ -126,16 +126,31 @@
 
 ## 8.6 — Controle de backup
 
-- [ ] Levantar com o Carlos o que já existe na VM (rotina de `pg_dump`,
+- [x] Levantar com o Carlos o que já existe na VM (rotina de `pg_dump`,
       destino, retenção) e declarar no tasks o que foi encontrado
-- [ ] Tela de backup: último backup (quando, tamanho, caminho) a
+- [x] Tela de backup: último backup (quando, tamanho, caminho) a
       partir do que a rotina produz; se não houver rotina, a tela diz
       isso em vez de fingir
-- [ ] Disparo manual com comando fixo no código, timeout e registro
+- [x] Disparo manual com comando fixo no código, timeout e registro
       de auditoria (decisão 2 fechada autoriza); sem restore e sem
       download pela tela nesta fase
-- [ ] Testes da leitura de estado e do montador de comando (sem rodar
+- [x] Testes da leitura de estado e do montador de comando (sem rodar
       `pg_dump` de verdade em teste)
+- Levantamento (2027-01-01, Carlos apontou a branch `backup-original`):
+  lá existia `BackupDatabaseJob` (Hangfire, diário 23h55 UTC = 20h55 SP)
+  com `pg_dump` plain para
+  `/opt/provavida/backups/provavida-AAAAMMDD-HHMMSS.sql`, retenção dos
+  últimos 30, senha via `PGPASSWORD`. Na linha atual esse job **não
+  existe** — a API atual não tem Hangfire nem backup automático; o spec
+  não pede o job de volta, então a 8.6 é tela de estado + disparo manual
+  reaproveitando pasta/nome/retenção do backup-original. Leituras:
+  pasta/retenção/binário por `BACKUP_PASTA`/`BACKUP_RETENCAO`/
+  `BACKUP_PG_DUMP` com os padrões antigos; nome com hora
+  America/Sao_Paulo; escreve `.parcial` e renomeia só no sucesso (falha
+  não deixa arquivo com nome de válido); auditoria em `backups_admin`
+  (V008, tolerando tabela ausente); tela declara janela de graça aberta
+  e a ausência de rotina automática. Visual Blazor só o teste manual do
+  Carlos prova.
 - **Aceite:** estado do backup visível sem SSH; disparo, se existir,
       não aceita entrada da tela como comando
 
