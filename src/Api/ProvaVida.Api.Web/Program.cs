@@ -139,6 +139,9 @@ else
 // canais desativados sobe sem enviar nada (RF-708.2)
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IEpisodiosEmergenciaRepository, PostgresEpisodiosEmergenciaRepository>();
+// Histórico consultável (task 7.6): mesma tabela, só leitura — base
+// do dashboard da Fase 8; sem endpoint nesta task
+builder.Services.AddScoped<IHistoricoNotificacoesEmergenciaRepository, PostgresEpisodiosEmergenciaRepository>();
 builder.Services.AddScoped<IEpisodiosEmergenciaService, EpisodiosEmergenciaService>();
 builder.Services.AddSingleton<RetornoEmergenciaTrigger>();
 builder.Services.AddHostedService<NotificacaoMulticanalEmergenciaWorker>();

@@ -10,7 +10,8 @@ namespace ProvaVida.Api.Infrastructure.Repositories;
 /// <c>(usuario_id, data_ultimo_checkin, tipo, canal, tentativa)</c> é a
 /// trava de idempotência (RF-704.3).
 /// </summary>
-public sealed class PostgresEpisodiosEmergenciaRepository : IEpisodiosEmergenciaRepository
+public sealed class PostgresEpisodiosEmergenciaRepository
+    : IEpisodiosEmergenciaRepository, IHistoricoNotificacoesEmergenciaRepository
 {
     private readonly IDbConnectionFactory _factory;
 
@@ -384,6 +385,132 @@ public sealed class PostgresEpisodiosEmergenciaRepository : IEpisodiosEmergencia
         using var conn = _factory.Create();
         return await conn.QueryFirstOrDefaultAsync<DateOnly?>(
             new CommandDefinition(sql, cancellationToken: cancellationToken));
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<RegistroHistoricoNotificacaoEmergencia>>
+        ListarAsync(
+            FiltroHistoricoNotificacoesEmergencia filtro,
+            CancellationToken cancellationToken = default)
+    {
+        var f = filtro.Normalizado();
+
+        // Cláusulas condicionais só quando o filtro vem preenchido —
+        // nada de parâmetro nulo com cast no predicado.
+        var condicoes = new List<string>();
+        var parametros = new DynamicParameters();
+        if (f.UsuarioId.HasValue)
+        {
+            condicoes.Add("n.usuario_id = @UsuarioId");
+            parametros.Add("UsuarioId", f.UsuarioId.Value);
+        }
+
+        if (f.De.HasValue)
+        {
+            condicoes.Add("n.criado_em >= @De");
+            parametros.Add("De", f.De.Value);
+        }
+
+        if (f.Ate.HasValue)
+        {
+            condicoes.Add("n.criado_em < @Ate");
+            parametros.Add("Ate", f.Ate.Value);
+        }
+
+        if (f.DataUltimoCheckin.HasValue)
+        {
+            condicoes.Add("n.data_ultimo_checkin = @DataUltimoCheckin");
+            parametros.Add("DataUltimoCheckin", f.DataUltimoCheckin.Value);
+        }
+
+        if (f.Estado is not null)
+        {
+            // Estado é da linha de estado do episódio: traz o episódio
+            // inteiro (estado + tentativas), não só a linha de estado.
+            condicoes.Add(@"
+                EXISTS (
+                    SELECT 1 FROM notificacoes_emergencia e
+                     WHERE e.usuario_id = n.usuario_id
+                       AND e.data_ultimo_checkin = n.data_ultimo_checkin
+                       AND e.tipo = 'episodio'
+                       AND e.status = @Estado)");
+            parametros.Add("Estado", f.Estado);
+        }
+
+        parametros.Add("Limite", f.Limite);
+        parametros.Add("Deslocamento", f.Deslocamento);
+
+        var sql = @"
+            SELECT n.usuario_id AS UsuarioId,
+                   u.nome AS UsuarioNome,
+                   n.data_ultimo_checkin AS DataUltimoCheckin,
+                   n.tipo AS Tipo,
+                   n.canal AS Canal,
+                   n.tentativa AS Tentativa,
+                   n.destino AS Destino,
+                   n.status AS Status,
+                   n.janela_expira_em AS JanelaExpiraEm,
+                   n.proxima_tentativa_em AS ProximaTentativaEm,
+                   n.provedor_id AS ProvedorId,
+                   n.erro AS Erro,
+                   n.criado_em AS CriadoEm,
+                   n.atualizado_em AS AtualizadoEm
+              FROM notificacoes_emergencia n
+              JOIN usuarios u ON u.id = n.usuario_id"
+            + (condicoes.Count > 0
+                ? " WHERE " + string.Join(" AND ", condicoes)
+                : string.Empty)
+            + @"
+             ORDER BY n.criado_em DESC,
+                      n.data_ultimo_checkin DESC,
+                      n.tipo, n.canal, n.tentativa
+             LIMIT @Limite OFFSET @Deslocamento";
+
+        using var conn = _factory.Create();
+        var linhas = await conn.QueryAsync<LinhaHistorico>(
+            new CommandDefinition(sql, parametros,
+                cancellationToken: cancellationToken));
+
+        // O destino integral não sai daqui: o histórico expõe só a
+        // máscara (o dado completo já está no cadastro do contato).
+        return linhas.Select(l => new RegistroHistoricoNotificacaoEmergencia
+        {
+            UsuarioId = l.UsuarioId,
+            UsuarioNome = l.UsuarioNome,
+            DataUltimoCheckin = l.DataUltimoCheckin,
+            Tipo = l.Tipo,
+            Canal = l.Canal,
+            Tentativa = l.Tentativa,
+            DestinoMascarado = MascaradorDestinoEmergencia.Mascarar(l.Destino),
+            Status = l.Status,
+            JanelaExpiraEm = l.JanelaExpiraEm,
+            ProximaTentativaEm = l.ProximaTentativaEm,
+            ProvedorId = l.ProvedorId,
+            Erro = l.Erro,
+            CriadoEm = l.CriadoEm,
+            AtualizadoEm = l.AtualizadoEm,
+        }).AsList();
+    }
+
+    // Linha crua da consulta do histórico (destino integral só até a
+    // máscara). Classe com construtor sem parâmetros para o Dapper
+    // materializar DATE/TIMESTAMPTZ, como o candidato da 7.5.
+    private sealed class LinhaHistorico
+    {
+        public Guid UsuarioId { get; init; }
+        public string UsuarioNome { get; init; } = string.Empty;
+        public DateOnly DataUltimoCheckin { get; init; }
+        public string Tipo { get; init; } = string.Empty;
+        public string Canal { get; init; } = string.Empty;
+        public int Tentativa { get; init; }
+        public string? Destino { get; init; }
+        public string Status { get; init; } = string.Empty;
+        public DateTimeOffset? JanelaExpiraEm { get; init; }
+        public DateTimeOffset? ProximaTentativaEm { get; init; }
+        public string? ProvedorId { get; init; }
+        public string? Erro { get; init; }
+        public DateTimeOffset CriadoEm { get; init; }
+        public DateTimeOffset AtualizadoEm { get; init; }
     }
 
     /// <inheritdoc/>

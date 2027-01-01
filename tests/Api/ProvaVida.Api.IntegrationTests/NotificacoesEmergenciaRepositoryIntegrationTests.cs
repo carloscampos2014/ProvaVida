@@ -212,6 +212,156 @@ public class NotificacoesEmergenciaRepositoryIntegrationTests : IAsyncLifetime
             .Should().Be(new DateOnly(2026, 12, 30));
     }
 
+    // ── Histórico consultável (task 7.6) ─────────────────────────────────
+
+    [Fact]
+    public async Task Historico_PorUsuario_IsolaEDevolveCamposCompletos()
+    {
+        var usuario = await CriarUsuarioAsync();
+        var outro = await CriarUsuarioAsync();
+        await SemearEpisodioAcionadoAsync(usuario.Id);
+        await SemearEpisodioAcionadoAsync(outro.Id);
+
+        var historico = await _repo.ListarAsync(
+            new FiltroHistoricoNotificacoesEmergencia { UsuarioId = usuario.Id });
+
+        historico.Should().OnlyContain(r => r.UsuarioId == usuario.Id);
+        historico.Should().HaveCount(4); // estado + aviso + 2 acionamentos
+
+        var acionamentoEmail = historico.Single(r =>
+            r.Tipo == TiposNotificacaoEmergencia.Acionamento
+            && r.Canal == CanaisNotificacaoEmergencia.Email);
+        acionamentoEmail.UsuarioNome.Should().Be("Maria Teste");
+        acionamentoEmail.DataUltimoCheckin.Should().Be(D);
+        acionamentoEmail.Tentativa.Should().Be(1);
+        acionamentoEmail.Status.Should().Be(StatusTentativaEmergencia.Enviado);
+        acionamentoEmail.ProvedorId.Should().Be("provedor-email-1");
+        acionamentoEmail.Erro.Should().BeNull();
+        acionamentoEmail.CriadoEm.Should().Be(Deteccao.AddHours(6));
+        // Destino integral não sai na consulta: só a máscara.
+        acionamentoEmail.DestinoMascarado.Should().Be("j***@teste.com");
+
+        var acionamentoWhats = historico.Single(r =>
+            r.Tipo == TiposNotificacaoEmergencia.Acionamento
+            && r.Canal == CanaisNotificacaoEmergencia.WhatsApp);
+        acionamentoWhats.Status.Should().Be(StatusTentativaEmergencia.Falhou);
+        acionamentoWhats.Erro.Should().Be("numero sem WhatsApp");
+        acionamentoWhats.DestinoMascarado.Should().Be("(11) *****-8888");
+
+        var estado = historico.Single(r =>
+            r.Tipo == TiposNotificacaoEmergencia.Episodio);
+        estado.Status.Should().Be(EstadosEpisodioEmergencia.Disparado);
+        estado.Canal.Should().Be(CanaisNotificacaoEmergencia.Nenhum);
+        estado.DestinoMascarado.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Historico_PorPeriodoEpisodioEEstado_Filtra()
+    {
+        var disparado = await CriarUsuarioAsync();
+        await SemearEpisodioAcionadoAsync(disparado.Id);
+
+        var suspenso = await CriarUsuarioAsync();
+        await _repo.SalvarEstadoAsync(
+            suspenso.Id, D, EstadosEpisodioEmergencia.HeartbeatAtivo,
+            null, null, Deteccao.AddDays(2));
+
+        // Período: só o que nasceu no dia da detecção (aviso + estado).
+        var doDia = await _repo.ListarAsync(
+            new FiltroHistoricoNotificacoesEmergencia
+            {
+                UsuarioId = disparado.Id,
+                De = Deteccao.AddHours(-1),
+                Ate = Deteccao.AddHours(1),
+            });
+        doDia.Should().HaveCount(2);
+        doDia.Should().OnlyContain(r => r.CriadoEm == Deteccao);
+
+        // Episódio (D) de outro dia: vazio, sem erro.
+        var outroEpisodio = await _repo.ListarAsync(
+            new FiltroHistoricoNotificacoesEmergencia
+            {
+                UsuarioId = disparado.Id,
+                DataUltimoCheckin = D.AddDays(-7),
+            });
+        outroEpisodio.Should().BeEmpty();
+
+        // Estado: episódio inteiro de quem está suspenso, nada do outro.
+        var suspensos = await _repo.ListarAsync(
+            new FiltroHistoricoNotificacoesEmergencia
+            {
+                Estado = EstadosEpisodioEmergencia.HeartbeatAtivo,
+            });
+        suspensos.Should().ContainSingle(r => r.UsuarioId == suspenso.Id);
+        suspensos.Should().NotContain(r => r.UsuarioId == disparado.Id);
+    }
+
+    [Fact]
+    public async Task Historico_OrdemRecentePrimeiroEPaginacao()
+    {
+        var usuario = await CriarUsuarioAsync();
+        await SemearEpisodioAcionadoAsync(usuario.Id);
+
+        var tudo = await _repo.ListarAsync(
+            new FiltroHistoricoNotificacoesEmergencia { UsuarioId = usuario.Id });
+        tudo.Select(r => r.CriadoEm).Should()
+            .BeInDescendingOrder("histórico abre pelo mais recente");
+
+        var primeiraPagina = await _repo.ListarAsync(
+            new FiltroHistoricoNotificacoesEmergencia
+            {
+                UsuarioId = usuario.Id,
+                Limite = 2,
+            });
+        var segundaPagina = await _repo.ListarAsync(
+            new FiltroHistoricoNotificacoesEmergencia
+            {
+                UsuarioId = usuario.Id,
+                Limite = 2,
+                Deslocamento = 2,
+            });
+
+        primeiraPagina.Should().HaveCount(2);
+        segundaPagina.Should().HaveCount(2);
+        primeiraPagina.Concat(segundaPagina)
+            .Select(r => (r.Tipo, r.Canal))
+            .Should().Equal(tudo.Select(r => (r.Tipo, r.Canal)));
+    }
+
+    [Fact]
+    public async Task Historico_SemRegistros_Vazio()
+    {
+        var usuario = await CriarUsuarioAsync();
+
+        var historico = await _repo.ListarAsync(
+            new FiltroHistoricoNotificacoesEmergencia { UsuarioId = usuario.Id });
+
+        historico.Should().BeEmpty();
+    }
+
+    // Episódio completo: estado disparado + aviso ao usuário na
+    // detecção + acionamento (e-mail enviado, WhatsApp falhou) 6h depois.
+    private async Task SemearEpisodioAcionadoAsync(Guid usuarioId)
+    {
+        await _repo.SalvarEstadoAsync(
+            usuarioId, D, EstadosEpisodioEmergencia.Disparado,
+            null, null, Deteccao);
+        await RegistrarTentativaAsync(
+            usuarioId, TiposNotificacaoEmergencia.AvisoUsuario,
+            CanaisNotificacaoEmergencia.Email, 1, "maria@teste.com",
+            StatusTentativaEmergencia.Enviado, null, null, Deteccao);
+        await RegistrarTentativaAsync(
+            usuarioId, TiposNotificacaoEmergencia.Acionamento,
+            CanaisNotificacaoEmergencia.Email, 1, "joao@teste.com",
+            StatusTentativaEmergencia.Enviado, "provedor-email-1", null,
+            Deteccao.AddHours(6));
+        await RegistrarTentativaAsync(
+            usuarioId, TiposNotificacaoEmergencia.Acionamento,
+            CanaisNotificacaoEmergencia.WhatsApp, 1, "11988888888",
+            StatusTentativaEmergencia.Falhou, null, "numero sem WhatsApp",
+            Deteccao.AddHours(6));
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────
 
     private async Task<Usuario> CriarUsuarioAsync(DateTimeOffset? criadoEm = null)
@@ -261,6 +411,20 @@ public class NotificacoesEmergenciaRepositoryIntegrationTests : IAsyncLifetime
         registrou.Should().BeTrue();
         await _repo.AtualizarTentativaAsync(
             usuarioId, D, tipo, canal, tentativa, status, "provedor-1", null, Deteccao);
+    }
+
+    private async Task RegistrarTentativaAsync(
+        Guid usuarioId, string tipo, string canal, int tentativa,
+        string destino, string status, string? provedorId, string? erro,
+        DateTimeOffset quando)
+    {
+        var registrou = await _repo.TentarRegistrarTentativaAsync(
+            new TentativaEmergencia(
+                usuarioId, D, tipo, canal, tentativa, destino, quando));
+        registrou.Should().BeTrue();
+        await _repo.AtualizarTentativaAsync(
+            usuarioId, D, tipo, canal, tentativa, status, provedorId, erro,
+            quando);
     }
 
     private async Task ExecutarMigrationsAsync()

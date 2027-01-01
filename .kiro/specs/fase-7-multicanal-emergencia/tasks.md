@@ -127,12 +127,25 @@
 
 ## 7.6 — Registro de notificações (histórico consultável)
 
-- [ ] Repositório de leitura do histórico: por usuário, por período, por
+- [x] Repositório de leitura do histórico: por usuário, por período, por
       episódio e estado — base para o dashboard de notificações da Fase 8
-- [ ] Garantir que toda tentativa das tasks 7.1–7.5 grava linha completa
+  - Leitura declarada (7.6): `IHistoricoNotificacoesEmergenciaRepository`
+    (mesma implementação PostgreSQL da 7.5), filtro combinável
+    usuário/período (`criado_em`, fim exclusivo)/episódio D/estado atual
+    do episódio (traz o episódio inteiro), ordem mais recente primeiro
+    com desempate determinístico, limite padrão 200 (teto 500) +
+    deslocamento. Sem endpoint nem tela nesta task — quem expõe é o
+    dashboard da Fase 8, com a autorização dela; destino sai mascarado
+    da consulta, sem corpo de mensagem (RF-704.5)
+- [x] Garantir que toda tentativa das tasks 7.1–7.5 grava linha completa
       (tipo, canal, tentativa, destino, status, id do provedor, erro sem
       segredo) — revisar contra RF-704.4
-- [ ] Testes das consultas de histórico
+  - Revisado (7.6): todo envio passa por `EnviarComRegistroAsync`
+    (insere `tentando` com destino antes, atualiza status/provedor/erro
+    depois); nenhuma lacuna encontrada. Limite honesto: a linha de
+    estado guarda só o estado atual do episódio (transições sobrescrevem,
+    com `criado_em`/`atualizado_em`), não a linha do tempo das transições
+- [x] Testes das consultas de histórico
 - **Aceite:** histórico responde "quem foi detectado/suspenso/avisado/
   acionado, quando, por quais canais e com que resultado" só com o banco,
   sem depender de log
