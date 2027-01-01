@@ -80,31 +80,75 @@ public static class StatusTentativaEmergencia
 /// devolvem (detecção, janela expirada, retry de ligação, retorno
 /// pendente). <see cref="DataUltimoCheckin"/> é o D do episódio;
 /// <see cref="DataUltimoCheckinAtual"/> é o maior check-in conhecido agora
-/// (maior que D = usuário voltou).
+/// (maior que D = usuário voltou). Classe com construtor sem parâmetros
+/// para o Dapper materializar (DATE/TIMESTAMPTZ não casam com o
+/// construtor posicional de um record).
 /// </summary>
-public sealed record CandidatoEpisodioEmergencia(
-    Guid UsuarioId,
-    string Nome,
-    string Email,
-    string Whatsapp,
-    string ContatoEmergenciaNome,
-    string ContatoEmergenciaEmail,
-    string ContatoEmergenciaWhatsapp,
-    DateOnly DataUltimoCheckin,
-    DateOnly? DataUltimoCheckinAtual,
-    DateTimeOffset CriadoEm,
-    DateTimeOffset? UltimoHeartbeatEm,
-    string? Estado,
-    DateTimeOffset? JanelaExpiraEm,
-    DateTimeOffset? ProximaTentativaEm,
-    bool TemCanalEntregue,
-    string? CanaisEntreguesCsv,
-    int MaiorTentativaAcionamento,
-    int MaiorTentativaLigacao,
-    int MaiorTentativaRetorno,
-    DateTimeOffset? UltimaTentativaAcionamentoEm,
-    DateTimeOffset? UltimaTentativaRetornoEm)
+public sealed class CandidatoEpisodioEmergencia
 {
+    /// <summary>Identificador do usuário.</summary>
+    public Guid UsuarioId { get; init; }
+
+    /// <summary>Nome do usuário.</summary>
+    public string Nome { get; init; } = string.Empty;
+
+    /// <summary>E-mail do usuário (aviso da camada 2).</summary>
+    public string Email { get; init; } = string.Empty;
+
+    /// <summary>WhatsApp do usuário (aviso da camada 2).</summary>
+    public string Whatsapp { get; init; } = string.Empty;
+
+    /// <summary>Nome do contato de emergência.</summary>
+    public string ContatoEmergenciaNome { get; init; } = string.Empty;
+
+    /// <summary>E-mail do contato de emergência.</summary>
+    public string ContatoEmergenciaEmail { get; init; } = string.Empty;
+
+    /// <summary>WhatsApp do contato de emergência.</summary>
+    public string ContatoEmergenciaWhatsapp { get; init; } = string.Empty;
+
+    /// <summary>D: data do último check-in conhecido (ou criação da conta).</summary>
+    public DateOnly DataUltimoCheckin { get; init; }
+
+    /// <summary>Maior check-in conhecido agora; maior que D = voltou.</summary>
+    public DateOnly? DataUltimoCheckinAtual { get; init; }
+
+    /// <summary>Criação da conta (regra das 48h sem nenhum check-in).</summary>
+    public DateTimeOffset CriadoEm { get; init; }
+
+    /// <summary>Último heartbeat recebido, se houver.</summary>
+    public DateTimeOffset? UltimoHeartbeatEm { get; init; }
+
+    /// <summary>Estado do episódio, se já existe linha de estado.</summary>
+    public string? Estado { get; init; }
+
+    /// <summary>Fim da janela de graça, quando aguardando resposta.</summary>
+    public DateTimeOffset? JanelaExpiraEm { get; init; }
+
+    /// <summary>Retry de ligação agendado, quando houver.</summary>
+    public DateTimeOffset? ProximaTentativaEm { get; init; }
+
+    /// <summary>Algum canal do acionamento confirmou envio.</summary>
+    public bool TemCanalEntregue { get; init; }
+
+    /// <summary>Canais entregues separados por vírgula (string_agg).</summary>
+    public string? CanaisEntreguesCsv { get; init; }
+
+    /// <summary>Maior tentativa já registrada nos canais do acionamento.</summary>
+    public int MaiorTentativaAcionamento { get; init; }
+
+    /// <summary>Maior tentativa de ligação já registrada.</summary>
+    public int MaiorTentativaLigacao { get; init; }
+
+    /// <summary>Maior tentativa de retorno já registrada.</summary>
+    public int MaiorTentativaRetorno { get; init; }
+
+    /// <summary>Instante da última tentativa de acionamento.</summary>
+    public DateTimeOffset? UltimaTentativaAcionamentoEm { get; init; }
+
+    /// <summary>Instante da última tentativa de retorno.</summary>
+    public DateTimeOffset? UltimaTentativaRetornoEm { get; init; }
+
     /// <summary>Canais do acionamento que confirmaram envio.</summary>
     public IReadOnlyList<string> CanaisEntregues =>
         string.IsNullOrWhiteSpace(CanaisEntreguesCsv)

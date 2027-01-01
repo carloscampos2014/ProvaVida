@@ -362,8 +362,13 @@ public sealed class PostgresEpisodiosEmergenciaRepository : IEpisodiosEmergencia
             ) pendentes";
 
         using var conn = _factory.Create();
-        return await conn.QueryFirstOrDefaultAsync<DateTimeOffset?>(
+        // TIMESTAMPTZ volta como DateTime (UTC) no escalar do Dapper.
+        var menor = await conn.QueryFirstOrDefaultAsync<DateTime?>(
             new CommandDefinition(sql, cancellationToken: cancellationToken));
+        return menor.HasValue
+            ? new DateTimeOffset(
+                DateTime.SpecifyKind(menor.Value, DateTimeKind.Utc), TimeSpan.Zero)
+            : null;
     }
 
     /// <inheritdoc/>
@@ -373,7 +378,8 @@ public sealed class PostgresEpisodiosEmergenciaRepository : IEpisodiosEmergencia
         const string sql = @"
             SELECT ultima_deteccao
               FROM notificacoes_emergencia_worker_estado
-             WHERE id = 1";
+             WHERE id = 1
+               AND ultima_deteccao IS NOT NULL";
 
         using var conn = _factory.Create();
         return await conn.QueryFirstOrDefaultAsync<DateOnly?>(
