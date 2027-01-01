@@ -156,16 +156,49 @@
 
 ## 8.7 — Testes e fechamento
 
-- [ ] Revisão RF-801–RF-808 contra o código, matriz RF × prova no
+- [x] Revisão RF-801–RF-808 contra o código, matriz RF × prova no
       tasks.md; lacuna vira teste, divergência vira correção
-- [ ] Testes do Basic Auth (401 sem credencial/errada/sem variáveis;
+- [x] Testes do Basic Auth (401 sem credencial/errada/sem variáveis;
       passa com a certa; bypass só infraestrutura Blazor)
-- [ ] Roteiro manual controlado: subir o Admin local/VM via SSH tunnel
+- [x] Roteiro manual controlado: subir o Admin local/VM via SSH tunnel
       com a credencial do Carlos, conferir cada tela com dados de
       teste, disparar teste de envio para o próprio Carlos (depende
       das credenciais da Fase 7), conferir backup; caixinha
       passou/falhou por passo
+      (`.kiro/specs/fase-8-admin/roteiro-manual-controlado.md`)
 - [ ] Executar o roteiro manual (Carlos) — fica desmarcado até ele
       rodar
 - **Aceite:** fase fecha com o roteiro executado e resultado registrado;
       o que teste automatizado não prova fica declarado
+
+### Revisão RF-801–RF-808 × prova (2027-01-01)
+
+Uma divergência real encontrada e corrigida nesta task, com teste:
+o bypass do Basic Auth era `StartsWith` puro — `/_blazor-malicioso`
+passava sem credencial, contra o RF-801.1 ("bypass só infraestrutura
+Blazor"). Agora prefixo de diretório exige fronteira (`/_blazor` ou
+`/_blazor/...`) e `favicon.ico`/`not-found` são exatos. De quebra, a
+comparação usuário/senha virou tempo constante sobre SHA-256, mesmo
+padrão do segredo da 8.5 (RF-801.4). Nenhuma outra divergência de
+código encontrada; o restante foi lacuna de prova, fechada com os
+testes do Basic Auth.
+
+| RF | Prova |
+|---|---|
+| 801.1 toda rota atrás do Basic Auth | `Program.cs` (middleware antes de `MapRazorComponents`, 7 páginas) + `BasicAuthMiddleware87Tests` (401 sem/errada, bypass só infraestrutura com fronteira) |
+| 801.2 sem variáveis, fechado | `BasicAuthMiddleware87Tests.SemVariaveisConfiguradas_*` (null/vazio/espaço) |
+| 801.3 só localhost | `Program.cs` `UseUrls("http://localhost:5019")`; prova final é o roteiro manual (fechar o túnel = inacessível) |
+| 801.4 credencial só em ambiente | middleware lê `ADMIN_USUARIO`/`ADMIN_SENHA` do ambiente, comparação em tempo constante, log só path/IP; teste confere senha fora da resposta 401 |
+| 802 usuários | `AdminDashboard82IntegrationTests.Listar_MascaraBuscaFiltroAtrasadoEPaginacao` + `Detalhe_ContatoIntegralEInexistenteNulo`; máscara/filtro unitários |
+| 803 notificações | `AdminNotificacoes83IntegrationTests` (filtros combinados, ordem, máscara, episódio inteiro) + unitários de filtro/máscara; sem corpo de mensagem no DTO |
+| 804 check-ins | `AdminCheckins84IntegrationTests` (isolamento, período, heartbeat, atraso) + `Dtos_NaoExpoemLocalizacao` (reflexão) |
+| 805 testes de envio | `TesteEnvio85Tests` na API (404 sem segredo, 401 errado sem enviar, desativado nomeando variáveis, trava 60s, textos literais) + `AdminTestesEnvio85Tests`/integração no Admin; registro V007 fora de episódios |
+| 806 backup | `AdminBackup86Tests` (estado, comando fixo sem senha nos argumentos, falha sem parcial, retenção, desativado); sem restore/download na tela; auditoria V008 |
+| 807 testes/segurança | integração Testcontainers + unitários por task (8.2–8.6), Basic Auth nesta task, nenhum teste envia real; auditoria 8.5 V007 / 8.6 V008 |
+| 808 métricas/gráficos | `AdminDashboard82IntegrationTests.Series_*`/`EpisodiosPorEstado_*`, `AdminMetricasQueryService*Tests`, `GraficoBarrasSvgTests` (escala, zerada, um ponto) |
+
+O que a revisão **não** prova, declarado: visual Blazor das telas,
+túnel SSH e credencial real na VM, provedor aceitando teste de envio
+(depende das credenciais da Fase 7), `pg_dump` real na VM e o Admin
+cabendo folgado nos 951 MB — tudo isso é o roteiro manual acima, com
+execução do Carlos desmarcada até ele rodar.
