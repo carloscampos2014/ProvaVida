@@ -134,6 +134,15 @@ else
         string.Join(", ", ligacaoFaltantes) + ".");
 }
 
+// Worker de episódios de emergência (Fase 7, task 7.5): máquina de
+// estados do backup-original sobre os canais 7.1-7.4; com todos os
+// canais desativados sobe sem enviar nada (RF-708.2)
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IEpisodiosEmergenciaRepository, PostgresEpisodiosEmergenciaRepository>();
+builder.Services.AddScoped<IEpisodiosEmergenciaService, EpisodiosEmergenciaService>();
+builder.Services.AddSingleton<RetornoEmergenciaTrigger>();
+builder.Services.AddHostedService<NotificacaoMulticanalEmergenciaWorker>();
+
 // JWT Bearer — lê de env var com fallback para Jwt:Secret na configuração
 var jwtSecret =
     Environment.GetEnvironmentVariable("JWT_SECRET")

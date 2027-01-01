@@ -82,35 +82,45 @@
 
 ## 7.5 — Worker de episódios (regra do backup-original)
 
-- [ ] Migration **V006** `notificacoes_emergencia`: linha de estado do
+- [x] Migration **V006** `notificacoes_emergencia`: linha de estado do
       episódio + linhas de tentativa, unicidade
       `(usuario_id, data_ultimo_checkin, tipo, canal, tentativa)`, cascade
       na exclusão da conta, índices do design
-- [ ] Consulta de detecção: D até anteontem ou conta 48h+ sem check-in;
+- [x] Consulta de detecção: D até anteontem ou conta 48h+ sem check-in;
       traz usuário, contato, último heartbeat e estado do episódio; episódio
       `disparado` com canal entregue fica fora, sem entrega volta para
       repetição (RF-704.1/704.2)
-- [ ] Serviço de episódios na Api.Application, máquina de estados do
+- [x] Serviço de episódios na Api.Application, máquina de estados do
       backup: camada 1 heartbeat 24h suspende (`heartbeat_ativo`, reavalia
       todo dia); camada 2 avisa o usuário por e-mail + WhatsApp (RF-702.3)
       e abre janela de 6h (`aguardando_resposta`); expiração com check-in na
       janela cancela (`cancelado`), heartbeat na janela não cancela; sem
       check-in aciona o contato (`disparado`)
-- [ ] Acionamento: insere a linha de tentativa antes de enviar (trava de
+- [x] Acionamento: insere a linha de tentativa antes de enviar (trava de
       idempotência), e-mail + WhatsApp + SMS em paralelo com timeout por
       canal, ligação só se os três falharem, 2ª tentativa de ligação
       agendada (`proxima_tentativa_em`), resultado de cada tentativa
       registrado
-- [ ] Aviso de retorno (RF-705): gatilho no check-in/sync que chega ao
+- [x] Aviso de retorno (RF-705): gatilho no check-in/sync que chega ao
       servidor, uma vez por episódio, canais que funcionaram, best-effort
       fora do caminho crítico + pendência coberta pelo ciclo do worker
-- [ ] `NotificacaoMulticanalEmergenciaWorker` (BackgroundService, sem
+- [x] `NotificacaoMulticanalEmergenciaWorker` (BackgroundService, sem
       Hangfire — justificativa no design) em Api.Infrastructure: próximo
       evento = detecção 20h50 America/Sao_Paulo, janela expirada ou retry
       vencido; recuperação completa ao subir; escopo por ciclo; falha por
       usuário não derruba o ciclo
-- [ ] Testes da matriz completa do design com relógio injetado e fakes de
+- [x] Testes da matriz completa do design com relógio injetado e fakes de
       canal; integração da unicidade, das transições de estado e do cascade
+  - Leituras declaradas (7.5): marca da última detecção em tabela própria
+    (`notificacoes_emergencia_worker_estado`, mesma migration V006) para a
+    recuperação saber se a detecção de hoje já rodou — sem registro ou com
+    a última antes de ontem, a detecção roda na subida; última ontem espera
+    as 20h50 de hoje. Repetição RF-704.2 e retorno que falhou em tudo só
+    repetem no dia seguinte (mesmo dia não reenvia). Retorno com um canal
+    entregue não repete nos canais que falharam. Ligação atendida não gera
+    aviso de retorno por voz. Timeout por canal é o da implementação de
+    cada canal (30s; ligação 180s). Gatilho de retorno em segundo plano
+    com escopo próprio a partir de POST /checkins e POST /sync.
 - **Aceite:** Build & Test verde com os testes novos ativos; worker sobe com
   todos os canais desativados sem enviar nada; nenhum episódio duplica em
   ciclos repetidos

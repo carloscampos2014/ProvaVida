@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ProvaVida.Api.Infrastructure.NotificacoesEmergencia;
 using ProvaVida.Shared.Dtos;
 using ProvaVida.Shared.Entities;
 using ProvaVida.Shared.Repositories;
@@ -19,6 +20,7 @@ public class SyncController : ControllerBase
 
     private readonly ICheckinRepository _checkinRepository;
     private readonly IUsuarioRepository _usuarioRepository;
+    private readonly RetornoEmergenciaTrigger _retornoTrigger;
     private readonly ILogger<SyncController> _logger;
 
     /// <summary>
@@ -27,10 +29,12 @@ public class SyncController : ControllerBase
     public SyncController(
         ICheckinRepository checkinRepository,
         IUsuarioRepository usuarioRepository,
+        RetornoEmergenciaTrigger retornoTrigger,
         ILogger<SyncController> logger)
     {
         _checkinRepository = checkinRepository;
         _usuarioRepository = usuarioRepository;
+        _retornoTrigger = retornoTrigger;
         _logger = logger;
     }
 
@@ -110,6 +114,7 @@ public class SyncController : ControllerBase
         if (existente.Success && existente.Data is not null)
         {
             _logger.LogInformation("Sync Push: check-in {Data} já existe no servidor. Idempotente.", request.Data);
+            _retornoTrigger.Disparar(usuarioId, request.Data);
             return Ok(new SyncPushResponse(true, request.Data));
         }
 
@@ -133,6 +138,7 @@ public class SyncController : ControllerBase
         }
 
         _logger.LogInformation("Sync Push: check-in {Data} sincronizado com sucesso para {UsuarioId}.", request.Data, usuarioId);
+        _retornoTrigger.Disparar(usuarioId, request.Data);
         return Ok(new SyncPushResponse(true, request.Data));
     }
 }

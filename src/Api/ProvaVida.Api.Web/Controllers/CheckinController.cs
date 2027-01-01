@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ProvaVida.Api.Application.Commands;
 using ProvaVida.Api.Application.Services;
+using ProvaVida.Api.Infrastructure.NotificacoesEmergencia;
 using ProvaVida.Shared.Dtos;
 
 namespace ProvaVida.Api.Web.Controllers;
@@ -16,6 +17,7 @@ namespace ProvaVida.Api.Web.Controllers;
 public class CheckinController : ControllerBase
 {
     private readonly ICheckinCommandService _checkinService;
+    private readonly RetornoEmergenciaTrigger _retornoTrigger;
     private readonly ILogger<CheckinController> _logger;
 
     /// <summary>
@@ -23,9 +25,13 @@ public class CheckinController : ControllerBase
     /// </summary>
     /// <param name="checkinService">Serviço de aplicação para comandos de check-in.</param>
     /// <param name="logger">Logger para eventos do controller.</param>
-    public CheckinController(ICheckinCommandService checkinService, ILogger<CheckinController> logger)
+    public CheckinController(
+        ICheckinCommandService checkinService,
+        RetornoEmergenciaTrigger retornoTrigger,
+        ILogger<CheckinController> logger)
     {
         _checkinService = checkinService;
+        _retornoTrigger = retornoTrigger;
         _logger = logger;
     }
 
@@ -72,6 +78,10 @@ public class CheckinController : ControllerBase
 
             return BadRequest(new { error = result.MessageErro });
         }
+
+        // Aviso de retorno (RF-705) em segundo plano, fora do caminho
+        // crítico: se havia episódio acionado, o contato é avisado.
+        _retornoTrigger.Disparar(usuarioId, command.Data);
 
         var response = result.Data!.ToDto();
         _logger.LogInformation("Check-in {CheckinId} criado para usuário {UsuarioId}.", response.Id, usuarioId);
