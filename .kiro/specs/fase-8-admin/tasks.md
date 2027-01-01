@@ -23,31 +23,40 @@
 
 ## 8.2 — Dashboard usuários
 
-- [ ] Home vira dashboard: métricas da 8.1 na tela + episódios por
+- [x] Home vira dashboard: métricas da 8.1 na tela + episódios por
       estado + entregas/falhas por canal (decisão 5 fechada); menu real
       no lugar do template (remover Counter/Weather)
-- [ ] Gráficos históricos da Home (RF-808, pedido do Carlos): séries
+- [x] Gráficos históricos da Home (RF-808, pedido do Carlos): séries
       diárias agregadas no banco sem tabela nova — check-ins por dia,
       novos usuários por dia, episódios/acionamentos por dia,
       entregas/falhas por canal por dia; período padrão 30 dias com
       seleção 7/30/90, dia vazio = zero, dia America/Sao_Paulo; SVG
       próprio no servidor, sem biblioteca de gráfico, com tabela de
       apoio conferível
-- [ ] Testes das séries (integração: zero em dia vazio, fuso, período,
+- [x] Testes das séries (integração: zero em dia vazio, fuso, período,
       acionamento sem contar tentativa em dobro) e do SVG (unitário:
       escala, série zerada, um ponto)
-- [ ] Query de usuários paginada com busca nome/e-mail e filtro
+- [x] Query de usuários paginada com busca nome/e-mail e filtro
       "check-in atrasado" (critério da Fase 7), último check-in, último
       heartbeat e estado do episódio
-- [ ] Tela de lista (mascarada) + detalhe do usuário (contato de
+- [x] Tela de lista (mascarada) + detalhe do usuário (contato de
       emergência integral, decisão 4 fechada), atalhos para 8.3/8.4
       filtrados
-- [ ] Declarar/corrigir o fuso de "check-in hoje" da 8.1
+- [x] Declarar/corrigir o fuso de "check-in hoje" da 8.1
       (`CURRENT_DATE` do banco vs America/Sao_Paulo)
-- [ ] Testes de integração da query (paginação, busca, filtro,
+- [x] Testes de integração da query (paginação, busca, filtro,
       usuário sem check-in, episódio aberto) e unitários de
       máscara/filtro
 - **Aceite:** Build & Test verde; lista nunca carrega a tabela inteira
+
+- Leituras da implementação (2027-01-01): episódio por estado conta o
+  episódio mais recente de cada usuário (antigo encerrado não infla);
+  "sem check-in há 2 dias" alinhado ao critério da Fase 7 (sem ontem nem
+  hoje, dia America/Sao_Paulo — a 8.1 usava `CURRENT_DATE` do banco);
+  atalhos do detalhe apontam para `notificacoes?usuario=` (8.3) e
+  `usuarios/{id}/checkins` (8.4), telas das próximas tasks; Counter/Weather
+  removidos do menu e os arquivos apagados em commits próprios (o
+  push de snapshot não deleta arquivo).
 
 ## 8.3 — Dashboard notificações
 

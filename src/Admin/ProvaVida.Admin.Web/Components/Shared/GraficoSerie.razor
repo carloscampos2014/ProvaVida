@@ -1,0 +1,65 @@
+@using System.Globalization
+@using ProvaVida.Admin.Application.Dtos
+@using ProvaVida.Admin.Application.Graficos
+
+@* Gráfico de barras em SVG próprio (RF-808.5): sem biblioteca, sem JS.
+   Tabela de apoio recolhível com os números por dia, conferível no banco. *@
+
+<div class="grafico-serie">
+    <h3>@Titulo</h3>
+    @if (Pontos.Count == 0)
+    {
+        <p>Sem dados no período.</p>
+    }
+    else
+    {
+        <svg viewBox="0 0 @GraficoBarrasSvg.Formatar(GraficoBarrasSvg.LarguraPadrao) @GraficoBarrasSvg.Formatar(GraficoBarrasSvg.AlturaPadrao + 18)"
+             role="img" aria-label="@Titulo" style="width:100%;height:auto">
+            @foreach (var barra in GraficoBarrasSvg.CalcularBarras(Pontos))
+            {
+                <rect x="@GraficoBarrasSvg.Formatar(barra.X)"
+                      y="@GraficoBarrasSvg.Formatar(barra.Y)"
+                      width="@GraficoBarrasSvg.Formatar(barra.Largura)"
+                      height="@GraficoBarrasSvg.Formatar(barra.Altura)"
+                      fill="@Cor">
+                    <title>@barra.Dia.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture): @barra.Valor</title>
+                </rect>
+            }
+            <line x1="0" y1="@GraficoBarrasSvg.Formatar(GraficoBarrasSvg.AlturaPadrao)"
+                  x2="@GraficoBarrasSvg.Formatar(GraficoBarrasSvg.LarguraPadrao)"
+                  y2="@GraficoBarrasSvg.Formatar(GraficoBarrasSvg.AlturaPadrao)"
+                  stroke="#888" stroke-width="1" />
+            @RotulosSvg
+        </svg>
+        <details>
+            <summary>Números por dia</summary>
+            <table class="table table-sm">
+                <thead><tr><th>Dia</th><th>Valor</th></tr></thead>
+                <tbody>
+                    @foreach (var ponto in Pontos)
+                    {
+                        <tr>
+                            <td>@ponto.Dia.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)</td>
+                            <td>@ponto.Valor</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<PontoSerieDiaria> Pontos { get; set; } = [];
+    [Parameter] public string Cor { get; set; } = "#1b6ec2";
+
+    // <text> é pseudo-tag do Razor: rótulos do SVG vão como MarkupString.
+    private MarkupString RotulosSvg => new(
+        $"<text x=\"0\" y=\"{GraficoBarrasSvg.Formatar(GraficoBarrasSvg.AlturaPadrao + 14)}\" font-size=\"11\">" +
+        $"{Pontos[0].Dia.ToString("dd/MM", CultureInfo.InvariantCulture)}</text>" +
+        $"<text x=\"{GraficoBarrasSvg.Formatar(GraficoBarrasSvg.LarguraPadrao - 36)}\" " +
+        $"y=\"{GraficoBarrasSvg.Formatar(GraficoBarrasSvg.AlturaPadrao + 14)}\" font-size=\"11\">" +
+        $"{Pontos[^1].Dia.ToString("dd/MM", CultureInfo.InvariantCulture)}</text>" +
+        $"<text x=\"0\" y=\"12\" font-size=\"11\">máx. {Pontos.Max(p => p.Valor)}</text>");
+}

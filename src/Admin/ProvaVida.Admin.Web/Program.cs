@@ -28,6 +28,7 @@ builder.Services.AddSingleton<IDbConnectionFactory>(
     _ => new AdminConnectionFactory(connectionString));
 
 builder.Services.AddScoped<IAdminMetricasQueryService, AdminMetricasQueryService>();
+builder.Services.AddScoped<IAdminUsuariosQueryService, AdminUsuariosQueryService>();
 
 // ── Blazor Server ──────────────────────────────────────────────────────────────
 builder.Services.AddRazorComponents()

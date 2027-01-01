@@ -96,7 +96,7 @@ public class AdminMetricasQueryServiceIntegrationTests : IAsyncLifetime
     {
         var usuario = CriarUsuario();
         await InserirUsuarioAsync(usuario);
-        await InserirCheckinAsync(usuario.Id, DateOnly.FromDateTime(DateTime.UtcNow));
+        await InserirCheckinAsync(usuario.Id, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).DateTime));
 
         var result = await _service.UsuariosComCheckinHojeAsync();
 
@@ -113,7 +113,7 @@ public class AdminMetricasQueryServiceIntegrationTests : IAsyncLifetime
         var semCheckin = CriarUsuario();
         await InserirUsuarioAsync(comCheckin);
         await InserirUsuarioAsync(semCheckin);
-        await InserirCheckinAsync(comCheckin.Id, DateOnly.FromDateTime(DateTime.UtcNow));
+        await InserirCheckinAsync(comCheckin.Id, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).DateTime));
 
         var result = await _service.UsuariosSemCheckinAsync(2);
 
@@ -128,7 +128,7 @@ public class AdminMetricasQueryServiceIntegrationTests : IAsyncLifetime
     {
         var usuario = CriarUsuario();
         await InserirUsuarioAsync(usuario);
-        await InserirCheckinAsync(usuario.Id, DateOnly.FromDateTime(DateTime.UtcNow));
+        await InserirCheckinAsync(usuario.Id, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).DateTime));
 
         var result = await _service.MetricasAsync();
 
@@ -214,6 +214,20 @@ public class AdminMetricasQueryServiceIntegrationTests : IAsyncLifetime
                 sincronizado            BOOLEAN     NOT NULL DEFAULT FALSE,
                 criado_em               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 CONSTRAINT uq_checkin_usuario_data UNIQUE (usuario_id, data)
+            );
+            CREATE TABLE IF NOT EXISTS heartbeats (
+                id UUID PRIMARY KEY, usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+                recebido_em TIMESTAMPTZ NOT NULL DEFAULT NOW(), criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+            CREATE TABLE IF NOT EXISTS notificacoes_emergencia (
+                id UUID PRIMARY KEY, usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+                data_ultimo_checkin DATE NOT NULL, tipo VARCHAR(20) NOT NULL, canal VARCHAR(20) NOT NULL,
+                tentativa INT NOT NULL DEFAULT 1, destino VARCHAR(200) NULL, status VARCHAR(30) NOT NULL,
+                janela_expira_em TIMESTAMPTZ NULL, proxima_tentativa_em TIMESTAMPTZ NULL,
+                provedor_id VARCHAR(200) NULL, erro TEXT NULL,
+                criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(), atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                CONSTRAINT uq_notificacao_episodio_tipo_canal_tentativa
+                    UNIQUE (usuario_id, data_ultimo_checkin, tipo, canal, tentativa)
             );
             """;
         cmd.ExecuteNonQuery();

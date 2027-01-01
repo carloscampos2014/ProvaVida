@@ -1,0 +1,76 @@
+@page "/usuarios/{Id:guid}"
+@rendermode InteractiveServer
+@using System.Globalization
+@using ProvaVida.Admin.Application.Dtos
+@using ProvaVida.Admin.Application.Queries
+@inject IAdminUsuariosQueryService UsuariosQuery
+
+<PageTitle>Usuário — ProvaVida Admin</PageTitle>
+
+@if (_erro is not null)
+{
+    <p class="text-danger">Não foi possível carregar o usuário: @_erro</p>
+}
+else if (!_carregado)
+{
+    <p>Carregando…</p>
+}
+else if (_usuario is null)
+{
+    <h1>Usuário não encontrado</h1>
+    <p><a href="usuarios">Voltar para a lista</a></p>
+}
+else
+{
+    <h1>@_usuario.Nome</h1>
+    @if (_usuario.CheckinAtrasado)
+    {
+        <p class="text-warning">Check-in atrasado (critério da Fase 7).</p>
+    }
+    <dl>
+        <dt>E-mail</dt><dd>@_usuario.Email</dd>
+        <dt>WhatsApp</dt><dd>@_usuario.Whatsapp</dd>
+        <dt>Cadastro</dt><dd>@FormatarInstante(_usuario.CriadoEm)</dd>
+        <dt>Último check-in</dt>
+        <dd>@(_usuario.UltimoCheckin?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "nunca")</dd>
+        <dt>Último heartbeat</dt>
+        <dd>@(_usuario.UltimoHeartbeat is null ? "—" : FormatarInstante(_usuario.UltimoHeartbeat.Value))</dd>
+        <dt>Estado do episódio</dt><dd>@(_usuario.EstadoEpisodio ?? "—")</dd>
+    </dl>
+
+    <h2>Contato de emergência</h2>
+    <dl>
+        <dt>Nome</dt><dd>@_usuario.ContatoEmergenciaNome</dd>
+        <dt>E-mail</dt><dd>@_usuario.ContatoEmergenciaEmail</dd>
+        <dt>WhatsApp</dt><dd>@_usuario.ContatoEmergenciaWhatsapp</dd>
+    </dl>
+
+    @* Atalhos para as telas das tasks 8.3/8.4, já filtradas por este usuário. *@
+    <p>
+        <a href="notificacoes?usuario=@_usuario.Id">Notificações deste usuário</a> ·
+        <a href="usuarios/@_usuario.Id/checkins">Check-ins deste usuário</a> ·
+        <a href="usuarios">Voltar para a lista</a>
+    </p>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private UsuarioDetalheAdminDto? _usuario;
+    private string? _erro;
+    private bool _carregado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var resultado = await UsuariosQuery.ObterDetalheAsync(Id);
+        if (resultado.Success)
+            _usuario = resultado.Data;
+        else
+            _erro = resultado.MessageErro;
+        _carregado = true;
+    }
+
+    private static string FormatarInstante(DateTimeOffset instante) =>
+        instante.ToOffset(TimeSpan.FromHours(-3))
+            .ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+}
