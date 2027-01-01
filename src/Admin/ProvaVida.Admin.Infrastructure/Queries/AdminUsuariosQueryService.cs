@@ -18,9 +18,13 @@ public class AdminUsuariosQueryService : IAdminUsuariosQueryService
 
     // Critério Fase 7: sem check-in ontem nem hoje; nunca fez check-in só
     // conta atrasado com a conta tendo 48h ou mais (elegibilidade da 7.5).
+    // COALESCE: sem check-in e conta nova, a segunda parcela é NULL —
+    // sem ele, NULL ordena primeiro no DESC e a lista mente a ordem.
     private const string ExpressaoAtrasado = $"""
-        (ultimo_checkin.data IS NULL AND u.criado_em <= NOW() - INTERVAL '48 hours')
-        OR ultimo_checkin.data < {HojeSp} - 1
+        COALESCE(
+            (ultimo_checkin.data IS NULL AND u.criado_em <= NOW() - INTERVAL '48 hours')
+            OR ultimo_checkin.data < {HojeSp} - 1,
+            FALSE)
         """;
 
     private const string Juncoes = """
