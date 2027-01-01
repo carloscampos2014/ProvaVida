@@ -185,7 +185,8 @@ public class AdminDashboard82IntegrationTests : IClassFixture<AdminDashboard82Fi
     private static DateTimeOffset InstanteSp(DateOnly dia, int hora, int minuto = 0)
     {
         var local = dia.ToDateTime(new TimeOnly(hora, minuto), DateTimeKind.Unspecified);
-        return new DateTimeOffset(local, FusoSp.GetUtcOffset(local));
+        // Npgsql só aceita DateTimeOffset em UTC para timestamptz.
+        return new DateTimeOffset(local, FusoSp.GetUtcOffset(local)).ToUniversalTime();
     }
 
     private async Task<Guid> InserirUsuarioAsync(
