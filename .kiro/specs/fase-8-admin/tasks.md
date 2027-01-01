@@ -6,8 +6,8 @@
 > PostgreSQL direto, métricas consultáveis com testes) — não é
 > reimplementada; as tasks abaixo são o que resta.
 >
-> Spec **RASCUNHO para revisão do Carlos** (2027-01-01): decisões
-> pendentes 1–5 no requirements; as tasks assumem as recomendações.
+> Spec **APROVADO por Carlos em 2027-01-01** (decisões 1–5 fechadas no
+> requirements, incluindo gráficos históricos a pedido dele).
 > Cada task é implementável e testável separadamente, nesta ordem, em
 > branch a partir de `dev-refatoracao`. Merge é do Carlos. Nenhum teste
 > automatizado envia mensagem real nem gasta crédito.
@@ -23,14 +23,25 @@
 
 ## 8.2 — Dashboard usuários
 
-- [ ] Home vira dashboard: métricas da 8.1 na tela (+ episódios por
-      estado e entregas/falhas por canal, se DECISÃO PENDENTE 5 = b);
-      menu real no lugar do template (remover Counter/Weather)
+- [ ] Home vira dashboard: métricas da 8.1 na tela + episódios por
+      estado + entregas/falhas por canal (decisão 5 fechada); menu real
+      no lugar do template (remover Counter/Weather)
+- [ ] Gráficos históricos da Home (RF-808, pedido do Carlos): séries
+      diárias agregadas no banco sem tabela nova — check-ins por dia,
+      novos usuários por dia, episódios/acionamentos por dia,
+      entregas/falhas por canal por dia; período padrão 30 dias com
+      seleção 7/30/90, dia vazio = zero, dia America/Sao_Paulo; SVG
+      próprio no servidor, sem biblioteca de gráfico, com tabela de
+      apoio conferível
+- [ ] Testes das séries (integração: zero em dia vazio, fuso, período,
+      acionamento sem contar tentativa em dobro) e do SVG (unitário:
+      escala, série zerada, um ponto)
 - [ ] Query de usuários paginada com busca nome/e-mail e filtro
       "check-in atrasado" (critério da Fase 7), último check-in, último
       heartbeat e estado do episódio
-- [ ] Tela de lista + detalhe do usuário (contato de emergência
-      conforme DECISÃO PENDENTE 4), atalhos para 8.3/8.4 filtrados
+- [ ] Tela de lista (mascarada) + detalhe do usuário (contato de
+      emergência integral, decisão 4 fechada), atalhos para 8.3/8.4
+      filtrados
 - [ ] Declarar/corrigir o fuso de "check-in hoje" da 8.1
       (`CURRENT_DATE` do banco vs America/Sao_Paulo)
 - [ ] Testes de integração da query (paginação, busca, filtro,
@@ -81,8 +92,8 @@
       partir do que a rotina produz; se não houver rotina, a tela diz
       isso em vez de fingir
 - [ ] Disparo manual com comando fixo no código, timeout e registro
-      de auditoria — somente se DECISÃO PENDENTE 2 autorizar; sem
-      restore e sem download pela tela nesta fase
+      de auditoria (decisão 2 fechada autoriza); sem restore e sem
+      download pela tela nesta fase
 - [ ] Testes da leitura de estado e do montador de comando (sem rodar
       `pg_dump` de verdade em teste)
 - **Aceite:** estado do backup visível sem SSH; disparo, se existir,
@@ -90,7 +101,7 @@
 
 ## 8.7 — Testes e fechamento
 
-- [ ] Revisão RF-801–RF-807 contra o código, matriz RF × prova no
+- [ ] Revisão RF-801–RF-808 contra o código, matriz RF × prova no
       tasks.md; lacuna vira teste, divergência vira correção
 - [ ] Testes do Basic Auth (401 sem credencial/errada/sem variáveis;
       passa com a certa; bypass só infraestrutura Blazor)

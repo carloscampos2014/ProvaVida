@@ -1,9 +1,9 @@
 # Requirements Document
 
-> **Status: RASCUNHO para revisão do Carlos** (2027-01-01). Nenhuma
-> decisão abaixo está fechada: as marcadas **DECISÃO PENDENTE** são dele,
-> com opções e recomendação; o design assume as recomendações até ele
-> dizer outra coisa.
+> **Status: APROVADO por Carlos em 2027-01-01** (decisões revisadas uma
+> a uma, 16:28–16:29 -03; ver "Decisões fechadas" no fim). Na decisão 5
+> ele pediu gráficos históricos além da recomendação — incluídos no
+> RF-808.
 >
 > Base: `dev-refatoracao` (`1208476`, Fases 0–7 mergeadas; PR #339 da
 > Fase 7 mergeado por Carlos em 2027-01-01).
@@ -45,7 +45,7 @@ Conferido no código da base:
 
 | # | Entrega do cronograma | RF |
 |---|---|---|
-| 8.2 | Dashboard usuários — lista de cadastrados e com check-in atrasado | RF-801, RF-802 |
+| 8.2 | Dashboard usuários — lista de cadastrados e com check-in atrasado; Home com métricas e gráficos históricos | RF-801, RF-802, RF-808 |
 | 8.3 | Dashboard notificações — histórico (usuário e emergência) | RF-803 |
 | 8.4 | Dashboard check-ins — histórico por usuário | RF-804 |
 | 8.5 | Testes de envio — disparo manual e-mail/WhatsApp/SMS/ligação | RF-805 |
@@ -68,7 +68,7 @@ Fase 5, pelo próprio usuário), qualquer coisa multi-admin.
    sem senha
 3. O Admin SHALL continuar ouvindo só em localhost (SSH tunnel) —
    expor na internet é decisão separada, fora desta fase
-   (DECISÃO PENDENTE 1 e 3)
+   (decisões 1 e 3, fechadas)
 4. Credencial SHALL viver só em variável de ambiente na VM, nunca no
    repo nem em log (mesma regra RF-708 da Fase 7)
 
@@ -86,8 +86,9 @@ Fase 5, pelo próprio usuário), qualquer coisa multi-admin.
 3. A lista SHALL ser paginada com teto de linhas (protege a VM de
    951 MB, mesmo espírito do limite 200/500 da 7.6) e busca por nome ou
    e-mail
-4. Dado pessoal além do necessário SHALL seguir a DECISÃO PENDENTE 4
-   (contato de emergência e destinos: mascarado ou integral)
+4. Dado pessoal além do necessário SHALL seguir a decisão 4 fechada:
+   lista mascarada, detalhe do usuário com contato de emergência
+   integral
 
 ### RF-803 — Dashboard notificações (8.3)
 
@@ -102,8 +103,8 @@ Fase 5, pelo próprio usuário), qualquer coisa multi-admin.
 2. Filtros combináveis SHALL existir: usuário, período, estado do
    episódio (os mesmos da 7.6), mais recentes primeiro, paginado
 3. Destino SHALL aparecer mascarado, como a 7.6 já devolve — o destino
-   integral não sai do banco para a tela (DECISÃO PENDENTE 4 pode mudar
-   isso só para a tela de detalhe do usuário, nunca para a lista)
+   integral não sai do banco para a tela de lista — integral só no
+   detalhe do usuário (decisão 4 fechada)
 4. Corpo de mensagem SHALL não existir na tela (não existe no banco,
    RF-704.5 da Fase 7)
 
@@ -117,9 +118,9 @@ Fase 5, pelo próprio usuário), qualquer coisa multi-admin.
 2. Heartbeats recentes do usuário SHALL ser visíveis ao menos como
    "último sinal do aparelho", para distinguir "pessoa sumiu" de
    "celular desligado" ao olhar um episódio
-3. Nenhuma localização SHALL ser exibida além do que o produto já
-   guarda — se check-in guarda coordenada, exibir é DECISÃO PENDENTE 4;
-   recomendação: não exibir nesta fase
+3. Nenhuma localização SHALL ser exibida nesta fase, mesmo o check-in
+   guardando coordenada (`latitude`/`longitude` na V002) — decisão 4
+   fechada
 
 ### RF-805 — Testes de envio (8.5)
 
@@ -150,16 +151,14 @@ Fase 5, pelo próprio usuário), qualquer coisa multi-admin.
    último backup conhecido, tamanho e onde está — se houver rotina de
    backup existente na VM, a tela mostra o estado dela; se não houver,
    declarar isso em vez de fingir
-2. Disparar backup manual pela tela SHALL ser possível somente se a
-   DECISÃO PENDENTE 2 autorizar ação de escrita; o desenho seguro
-   (comando fixo, sem entrada do usuário virando comando) está no
-   design
+2. Disparar backup manual pela tela SHALL ser possível (decisão 2
+   fechada autoriza testes de envio e backup), com o desenho seguro do
+   design: comando fixo, sem entrada do usuário virando comando
 3. Restaurar backup pela tela SHALL **não** existir nesta fase —
    restore é operação destrutiva feita à mão com roteiro, como o
    roteiro de backup/merge já preparado
-4. Backup SHALL nunca ser baixável pela tela sem a mesma proteção do
-   resto do Admin (localhost + Basic Auth) — e mesmo assim é
-   DECISÃO PENDENTE 2
+4. Backup SHALL não ser baixável pela tela nesta fase (decisão 2
+   fechada autoriza disparar e ver estado, não baixar)
 
 ### RF-807 — Testes e segurança do painel (8.7)
 
@@ -171,61 +170,80 @@ Fase 5, pelo próprio usuário), qualquer coisa multi-admin.
 2. Basic Auth SHALL ter teste: sem credencial 401, credencial errada
    401, sem variáveis configuradas 401, credencial certa passa
 3. Nenhuma tela SHALL vazar segredo, corpo de mensagem ou destino
-   integral fora do que a DECISÃO PENDENTE 4 autorizar
+   integral fora do detalhe do usuário (decisão 4 fechada)
 4. Ação do admin que escreve ou envia (8.5, 8.6) SHALL ficar registrada
    com quando e o quê — auditoria simples, um admin só
 
-## DECISÕES PENDENTES (Carlos)
 
-### DECISÃO PENDENTE 1 — Onde o Admin vive
+### RF-808 — Métricas e gráficos históricos da Home (8.2)
 
-A 8.1 já decidiu Blazor Server em localhost:5019 via SSH tunnel. Opções:
-(a) manter assim — só você, pelo túnel; (b) publicar atrás do Cloudflare
-com domínio próprio e Basic Auth; (c) largar o Blazor e operar só por
-SQL/ferramenta. **Recomendação: (a) manter.** É ferramenta pessoal, o
-túnel já é o cadeado, e publicar adiciona superfície de ataque e mais um
-serviço exposto na VM de 951 MB sem ganho enquanto não há usuários reais.
+Decisão 5 fechada, com o acréscimo pedido pelo Carlos: além das
+métricas pontuais, gráficos históricos ("Quero gráficos históricos
+também", 2027-01-01).
 
-### DECISÃO PENDENTE 2 — Admin só lê ou também age
+#### Acceptance Criteria
 
-O cronograma já pede duas ações: teste de envio (8.5) e backup (8.6).
-Opções: (a) só leitura + essas duas ações do cronograma; (b) também agir
-sobre usuário/episódio (desativar usuário, forçar verificação de
-inatividade, cancelar episódio); (c) leitura pura, cortando 8.5/8.6 do
-cronograma. **Recomendação: (a).** Forçar verificação e cancelar episódio
-mexem na máquina de estados da Fase 7 e merecem spec próprio se um dia
-fizerem falta; desativar usuário sem o usuário saber é decisão de
-produto, não de painel.
+1. WHEN o admin abre a Home THEN SHALL ver as quatro métricas da 8.1
+   (total de usuários, novos em 7 dias, check-in hoje, sem check-in há
+   2 dias) mais episódios por estado atual (aguardando janela,
+   acionados, suspensos por heartbeat) e entregas/falhas por canal nos
+   últimos 7 dias
+2. A Home SHALL mostrar gráficos de série diária derivados das tabelas
+   existentes, sem tabela nova: check-ins por dia (`checkins.data`),
+   novos usuários por dia (`usuarios.criado_em`), episódios abertos e
+   acionamentos por dia (`notificacoes_emergencia`, `tipo='episodio'` e
+   `tipo='acionamento'` por `criado_em`) e entregas/falhas por canal
+   por dia (tentativas com `status='enviado'`/`'falhou'`)
+3. Janela padrão SHALL ser 30 dias, com seleção de período na tela
+   (7/30/90 dias); dia sem dado SHALL aparecer como zero na série,
+   nunca sumir do eixo; o dia é o dia America/Sao_Paulo
+4. Agregação SHALL ser feita no banco (contagem por dia), nunca
+   trazendo linha a linha para a memória da VM de 951 MB; nenhuma
+   tabela de snapshot diário nesta fase — as tabelas de origem já são
+   o histórico (check-ins e notificações não são apagados; usuário
+   excluído some da série de novos usuários, limite declarado)
+5. Gráfico SHALL ser legível sem JavaScript pesado nem dependência
+   nova pesada (desenho no design: SVG próprio renderizado no
+   servidor), com valores conferíveis (eixo/rótulo ou tabela de apoio)
+   — gráfico que não dá para conferir contra o banco não serve para
+   operar
 
-### DECISÃO PENDENTE 3 — Como nasce o admin e se há 2FA
+## Decisões fechadas (Carlos, 2027-01-01)
 
-Hoje: credencial única em variável de ambiente, sem cadastro, sem papel
-no banco, sem 2FA. Opções: (a) manter credencial única + SSH tunnel
-(dois cadeados: chave SSH e senha); (b) adicionar 2FA TOTP sobre o
-Basic Auth; (c) virar login de verdade com usuário admin no banco.
-**Recomendação: (a) manter.** Com localhost+túnel, quem chega na tela já
-passou pela chave SSH da VM; 2FA aqui protege contra um atacante que já
-está dentro da VM. Reavaliar se um dia publicar (decisão 1b).
+### Decisão 1 — Onde o Admin vive ✅
 
-### DECISÃO PENDENTE 4 — O que o admin enxerga de dado pessoal
+**Fechada: manter Blazor Server em localhost:5019 via SSH tunnel, sem
+publicar.** Painel que enxerga dado de todo mundo não fica exposto na
+internet; o túnel SSH é o cadeado.
 
-Opções: (a) listas sempre mascaradas (como a 7.6) e detalhe do usuário
-mostrando contato de emergência integral — é você operando o seu
-sistema, e numa emergência real você pode precisar ligar para o contato;
-(b) tudo mascarado sempre, sem exceção; (c) tudo integral em qualquer
-tela. **Recomendação: (a).** Lista mascarada evita exposição à toa em
-print/log; detalhe integral é a ferramenta de emergência. Localização de
-check-in, se existir no banco: não exibir nesta fase em nenhuma opção.
+### Decisão 2 — Admin só lê ou também age ✅
 
-### DECISÃO PENDENTE 5 — Métricas que importam no dashboard
+**Fechada: leitura + testes de envio (8.5) e backup (8.6), como o
+cronograma pede. Agir sobre usuário/episódio (desativar usuário,
+forçar verificação, cancelar episódio) fica fora do escopo** — mexe na
+máquina de estados da Fase 7 e mereceria spec próprio.
 
-A 8.1 já calcula: total de usuários, novos em 7 dias, check-in hoje,
-sem check-in há 2 dias. Opções de acréscimo: (a) só essas quatro na
-Home; (b) somar estado dos episódios (quantos aguardando janela,
-acionados, suspensos por heartbeat) e entregas/falhas por canal nos
-últimos 7 dias; (c) gráficos de série histórica. **Recomendação: (b)**
-— é o que responde "o sistema está cuidando de quem sumiu?" sem abrir
-tela nenhuma; gráfico histórico é enfeite enquanto há poucos usuários.
+### Decisão 3 — Como nasce o admin e se há 2FA ✅
+
+**Fechada: credencial única em variável de ambiente
+(`ADMIN_USUARIO`/`ADMIN_SENHA`), sem 2FA.** Com localhost+túnel, quem
+chega na tela já passou pela chave SSH da VM — ela é o segundo fator
+na prática. Reavaliar só se um dia publicar.
+
+### Decisão 4 — O que o admin enxerga de dado pessoal ✅
+
+**Fechada: listas sempre mascaradas; detalhe do usuário com contato de
+emergência integral; localização de check-in não exibida nesta fase.**
+Lista mascarada evita exposição à toa em print/log; detalhe integral é
+a ferramenta de emergência — numa situação real, número mascarado não
+serve para ligar.
+
+### Decisão 5 — Métricas que importam no dashboard ✅
+
+**Fechada: as quatro métricas da 8.1 + episódios por estado +
+entregas/falhas por canal E gráficos históricos** — os gráficos foram
+pedido explícito do Carlos além da recomendação ("Quero gráficos
+históricos também"). Desenho no RF-808 e no design.
 
 ## Leituras declaradas (não são decisões do Carlos)
 
