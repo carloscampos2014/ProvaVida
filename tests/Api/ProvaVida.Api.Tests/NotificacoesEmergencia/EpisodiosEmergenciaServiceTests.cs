@@ -265,6 +265,7 @@ public class EpisodiosEmergenciaServiceTests
 
     private static CandidatoEpisodioEmergencia Candidato(
         Guid? usuarioId = null,
+        string email = "maria@example.com",
         DateOnly? dataAtual = null,
         bool semCheckin = false,
         DateTimeOffset? criadoEm = null,
@@ -279,7 +280,7 @@ public class EpisodiosEmergenciaServiceTests
         DateTimeOffset? ultimaTentativaRetorno = null) => new(
         UsuarioId: usuarioId ?? Guid.NewGuid(),
         Nome: "Maria",
-        Email: "maria@example.com",
+        Email: email,
         Whatsapp: "11999999999",
         ContatoEmergenciaNome: "João",
         ContatoEmergenciaEmail: "joao@example.com",
@@ -410,8 +411,8 @@ public class EpisodiosEmergenciaServiceTests
     public async Task Deteccao_FalhaNumUsuario_NaoDerrubaOsOutros()
     {
         var c = new Cenario();
-        var quebrado = Candidato();
-        var saudavel = Candidato();
+        var quebrado = Candidato(email: "quebrada@example.com");
+        var saudavel = Candidato(email: "saudavel@example.com");
         c.Email.LancarParaDestino = quebrado.Email;
         c.Repo.CandidatosDeteccao.Add(quebrado);
         c.Repo.CandidatosDeteccao.Add(saudavel);
