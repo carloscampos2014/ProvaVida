@@ -1,0 +1,178 @@
+@page "/testes-envio"
+@rendermode InteractiveServer
+@using System.Globalization
+@using ProvaVida.Admin.Application.Dtos
+@using ProvaVida.Admin.Application.Queries
+@inject IAdminTesteEnvioClient TesteEnvioClient
+@inject IAdminTestesEnvioQueryService TestesRecentesQuery
+
+<PageTitle>Testes de envio — ProvaVida Admin</PageTitle>
+
+<h1>Testes de envio</h1>
+
+<p>
+    Dispara uma mensagem de teste, um canal por vez, para o destino que
+    você digitar — teste consigo mesmo. O texto é fixo e se identifica
+    como teste; nunca é a mensagem de emergência. Custa crédito do
+    provedor e chega de verdade no destino.
+</p>
+
+<p>
+    <label>
+        Canal
+        <select @bind="_canal" disabled="@_confirmando">
+            @foreach (var canal in CanaisTesteEnvioAdmin.Todos)
+            {
+                <option value="@canal">@CanaisTesteEnvioAdmin.Rotulo(canal)</option>
+            }
+        </select>
+    </label>
+    <label>
+        Destino
+        <input @bind="_destino" disabled="@_confirmando"
+               placeholder="e-mail ou telefone com DDD" />
+    </label>
+    @if (!_confirmando)
+    {
+        <button class="btn btn-primary btn-sm" @onclick="PedirConfirmacao">
+            Enviar teste…
+        </button>
+    }
+</p>
+
+@if (_confirmando)
+{
+    <div class="alert alert-warning">
+        Confirmar o envio de teste por
+        <strong>@CanaisTesteEnvioAdmin.Rotulo(_canal)</strong> para
+        <strong>@_destino</strong>? Chega de verdade e pode custar crédito.
+        <button class="btn btn-danger btn-sm" @onclick="DispararAsync"
+                disabled="@_disparando">
+            @(_disparando ? "Enviando…" : "Confirmar envio")
+        </button>
+        <button class="btn btn-secondary btn-sm" @onclick="Cancelar"
+                disabled="@_disparando">
+            Cancelar
+        </button>
+    </div>
+}
+
+@if (_erro is not null)
+{
+    <p class="text-danger">@_erro</p>
+}
+else if (_resultado is not null)
+{
+    <div class="alert @(_resultado.Status == "enviado" ? "alert-success" : "alert-warning")">
+        <strong>@CanaisTesteEnvioAdmin.Rotulo(_resultado.Canal)</strong>
+        para @_resultado.DestinoMascarado:
+        <strong>@_resultado.Status</strong>
+        @if (_resultado.ProvedorId is not null)
+        {
+            <span>· provedor @_resultado.ProvedorId</span>
+        }
+        @if (_resultado.Erro is not null)
+        {
+            <span>· @_resultado.Erro</span>
+        }
+    </div>
+}
+
+<h2>Testes recentes</h2>
+
+@if (_recentes is null)
+{
+    <p>Carregando…</p>
+}
+else if (_recentes.Count == 0)
+{
+    <p>Nenhum teste de envio registrado ainda.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Quando</th><th>Canal</th><th>Destino</th>
+                <th>Status</th><th>Provedor</th><th>Erro</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in _recentes)
+            {
+                <tr>
+                    <td>@FormatarInstante(item.CriadoEm)</td>
+                    <td>@CanaisTesteEnvioAdmin.Rotulo(item.Canal)</td>
+                    <td>@item.DestinoMascarado</td>
+                    <td>@item.Status</td>
+                    <td>@(item.ProvedorId ?? "—")</td>
+                    <td>@(item.Erro ?? "—")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private string _canal = CanaisTesteEnvioAdmin.Email;
+    private string _destino = string.Empty;
+    private bool _confirmando;
+    private bool _disparando;
+    private ResultadoTesteEnvioAdminDto? _resultado;
+    private string? _erro;
+    private IReadOnlyList<TesteEnvioRecenteAdminDto>? _recentes;
+
+    protected override Task OnInitializedAsync() => CarregarRecentesAsync();
+
+    private void PedirConfirmacao()
+    {
+        _erro = null;
+        _resultado = null;
+        if (string.IsNullOrWhiteSpace(_destino))
+        {
+            _erro = "Digite o destino do teste (o seu e-mail ou telefone).";
+            return;
+        }
+        _confirmando = true;
+    }
+
+    private void Cancelar() => _confirmando = false;
+
+    private async Task DispararAsync()
+    {
+        _disparando = true;
+        try
+        {
+            var resultado = await TesteEnvioClient.DispararAsync(
+                _canal, _destino.Trim());
+            if (resultado.Success)
+            {
+                _resultado = resultado.Data;
+                _erro = null;
+            }
+            else
+            {
+                _resultado = null;
+                _erro = resultado.MessageErro;
+            }
+        }
+        finally
+        {
+            _disparando = false;
+            _confirmando = false;
+        }
+        await CarregarRecentesAsync();
+    }
+
+    private async Task CarregarRecentesAsync()
+    {
+        var resultado = await TestesRecentesQuery.ListarRecentesAsync();
+        _recentes = resultado.Success ? resultado.Data : [];
+        if (!resultado.Success)
+            _erro ??= resultado.MessageErro;
+    }
+
+    private static string FormatarInstante(DateTimeOffset instante) =>
+        instante.ToOffset(TimeSpan.FromHours(-3))
+            .ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+}

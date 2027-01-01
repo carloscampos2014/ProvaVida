@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 
 namespace ProvaVida.Admin.Web.Middleware;
@@ -17,15 +18,23 @@ public class BasicAuthMiddleware
     private readonly ILogger<BasicAuthMiddleware> _logger;
 
     /// <summary>
-    /// Prefixos de path que devem ignorar a verificação de autenticação.
+    /// Prefixos de diretório de infraestrutura do Blazor que ignoram a
+    /// autenticação. A fronteira é o próprio prefixo ou prefixo + "/":
+    /// "/_blazor-malicioso" NÃO é infraestrutura e exige credencial
+    /// (revisão 8.7, RF-801.1 — antes o StartsWith puro deixava passar).
     /// </summary>
-    private static readonly string[] BypassPaths =
+    private static readonly string[] BypassPrefixes =
     [
         "/_framework",
         "/_blazor",
-        "/favicon.ico",
-        "/not-found",
         "/_content"
+    ];
+
+    /// <summary>Paths exatos de infraestrutura que ignoram a autenticação.</summary>
+    private static readonly string[] BypassExactPaths =
+    [
+        "/favicon.ico",
+        "/not-found"
     ];
 
     /// <summary>
@@ -72,13 +81,32 @@ public class BasicAuthMiddleware
 
     private static bool ShouldBypass(string path)
     {
-        foreach (var bypass in BypassPaths)
+        foreach (var exact in BypassExactPaths)
         {
-            if (path.StartsWith(bypass, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(path, exact, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        foreach (var prefix in BypassPrefixes)
+        {
+            if (string.Equals(path, prefix, StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase))
                 return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Comparação em tempo constante sobre SHA-256 (mesmo padrão do
+    /// segredo do endpoint interno da 8.5): nem o tamanho nem o ponto da
+    /// diferença vazam pelo tempo de resposta. Revisão 8.7, RF-801.4.
+    /// </summary>
+    private static bool ConfereEmTempoConstante(string informado, string esperado)
+    {
+        var hashInformado = SHA256.HashData(Encoding.UTF8.GetBytes(informado));
+        var hashEsperado = SHA256.HashData(Encoding.UTF8.GetBytes(esperado));
+        return CryptographicOperations.FixedTimeEquals(hashInformado, hashEsperado);
     }
 
     private static bool TryAuthenticate(HttpContext context)
@@ -113,7 +141,10 @@ public class BasicAuthMiddleware
         var usuario = encoded[..separatorIndex];
         var senha = encoded[(separatorIndex + 1)..];
 
-        return string.Equals(usuario, adminUsuario, StringComparison.Ordinal)
-            && string.Equals(senha, adminSenha, StringComparison.Ordinal);
+        // Sem curto-circuito entre usuário e senha: os dois conferem
+        // sempre, em tempo constante.
+        var usuarioConfere = ConfereEmTempoConstante(usuario, adminUsuario);
+        var senhaConfere = ConfereEmTempoConstante(senha, adminSenha);
+        return usuarioConfere && senhaConfere;
     }
 }

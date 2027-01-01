@@ -59,4 +59,15 @@ public interface IWhatsAppEmergenciaService
         string nomeUsuario,
         DateOnly dataRetorno,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Teste de envio disparado pelo Admin (Fase 8, task 8.5, RF-805):
+    /// template de teste aprovado pela Meta com o texto fixo de
+    /// <see cref="TemplatesTesteEnvio.TextoWhatsApp"/>. Sem o template de
+    /// teste configurado, devolve desativado nomeando a variável que falta
+    /// — sem afetar os envios de emergência.
+    /// </summary>
+    Task<ResultadoEnvioWhatsApp> EnviarTesteAsync(
+        string destino,
+        CancellationToken cancellationToken = default);
 }

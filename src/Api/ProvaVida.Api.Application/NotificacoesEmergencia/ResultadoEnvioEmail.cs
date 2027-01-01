@@ -33,7 +33,15 @@ public sealed record ResultadoEnvioEmail(
     public static ResultadoEnvioEmail Falhou(string erro) =>
         new(StatusEnvioEmail.Falhou, null, erro);
 
-    /// <summary>Canal desativado por falta de configuração; nenhuma rede foi tocada.</summary>
-    public static ResultadoEnvioEmail Desativado() =>
-        new(StatusEnvioEmail.Desativado, null, "Canal de e-mail desativado: credencial não configurada.");
+    /// <summary>
+    /// Canal desativado por falta de configuração; nenhuma rede foi tocada.
+    /// <paramref name="faltantes"/> lista só os nomes das variáveis que
+    /// faltam (RF-805.3), nunca valores.
+    /// </summary>
+    public static ResultadoEnvioEmail Desativado(IReadOnlyList<string>? faltantes = null) =>
+        new(StatusEnvioEmail.Desativado, null,
+            faltantes is { Count: > 0 }
+                ? "Canal de e-mail desativado: faltam " +
+                  string.Join(", ", faltantes) + "."
+                : "Canal de e-mail desativado: credencial não configurada.");
 }

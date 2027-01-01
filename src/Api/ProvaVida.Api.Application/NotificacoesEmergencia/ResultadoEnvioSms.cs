@@ -33,8 +33,15 @@ public sealed record ResultadoEnvioSms(
     public static ResultadoEnvioSms Falhou(string erro) =>
         new(StatusEnvioSms.Falhou, null, erro);
 
-    /// <summary>Canal desativado por falta de configuração; nenhuma rede foi tocada.</summary>
-    public static ResultadoEnvioSms Desativado() =>
+    /// <summary>
+    /// Canal desativado por falta de configuração; nenhuma rede foi tocada.
+    /// <paramref name="faltantes"/> lista só os nomes das variáveis que
+    /// faltam (RF-805.3), nunca valores.
+    /// </summary>
+    public static ResultadoEnvioSms Desativado(IReadOnlyList<string>? faltantes = null) =>
         new(StatusEnvioSms.Desativado, null,
-            "Canal de SMS desativado: credencial/remetente não configurado.");
+            faltantes is { Count: > 0 }
+                ? "Canal de SMS desativado: faltam " +
+                  string.Join(", ", faltantes) + "."
+                : "Canal de SMS desativado: credencial/remetente não configurado.");
 }

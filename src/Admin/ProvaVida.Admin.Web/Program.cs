@@ -28,6 +28,32 @@ builder.Services.AddSingleton<IDbConnectionFactory>(
     _ => new AdminConnectionFactory(connectionString));
 
 builder.Services.AddScoped<IAdminMetricasQueryService, AdminMetricasQueryService>();
+builder.Services.AddScoped<IAdminUsuariosQueryService, AdminUsuariosQueryService>();
+builder.Services.AddScoped<IAdminNotificacoesQueryService, AdminNotificacoesQueryService>();
+builder.Services.AddScoped<IAdminCheckinsQueryService, AdminCheckinsQueryService>();
+
+// Testes de envio (Fase 8, task 8.5): cliente do endpoint interno da API
+// (PROVAVIDA_API_URL + ADMIN_TESTE_ENVIO_SEGREDO) e leitura dos recentes.
+// Sem configuração, o cliente devolve desativado nomeando o que falta.
+var testeEnvioOptions = AdminTesteEnvioOptions.FromEnvironment();
+builder.Services.AddSingleton(testeEnvioOptions);
+builder.Services.AddScoped<IAdminTesteEnvioClient>(sp =>
+    new AdminTesteEnvioClient(
+        new HttpClient { Timeout = TimeSpan.FromSeconds(200) },
+        sp.GetRequiredService<AdminTesteEnvioOptions>()));
+builder.Services.AddScoped<IAdminTestesEnvioQueryService, AdminTestesEnvioQueryService>();
+
+// Backup (Fase 8, task 8.6): estado da pasta + disparo manual com comando
+// fixo. Singleton porque a trava de "um backup por vez" mora no serviço.
+// Pasta/retenção por BACKUP_PASTA/BACKUP_RETENCAO, padrões do
+// backup-original (/opt/provavida/backups, últimos 30).
+var backupOptions = AdminBackupOptions.FromEnvironment();
+builder.Services.AddSingleton(backupOptions);
+builder.Services.AddSingleton<IAdminBackupService>(sp =>
+    new AdminBackupService(
+        sp.GetRequiredService<AdminBackupOptions>(),
+        string.IsNullOrWhiteSpace(connectionString) ? null : connectionString,
+        sp.GetRequiredService<IDbConnectionFactory>()));
 
 // ── Blazor Server ──────────────────────────────────────────────────────────────
 builder.Services.AddRazorComponents()

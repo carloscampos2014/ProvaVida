@@ -1,6 +1,119 @@
 @page "/"
+@rendermode InteractiveServer
+@using ProvaVida.Admin.Application.Dtos
+@using ProvaVida.Admin.Application.Queries
+@using ProvaVida.Admin.Web.Components.Shared
+@inject IAdminMetricasQueryService Metricas
 
 <PageTitle>ProvaVida Admin</PageTitle>
 
 <h1>ProvaVida Admin</h1>
-<p>Em construção.</p>
+
+@if (_erro is not null)
+{
+    <p class="text-danger">Não foi possível carregar as métricas: @_erro</p>
+}
+else if (_metricas is null)
+{
+    <p>Carregando…</p>
+}
+else
+{
+    <div class="row">
+        <div class="col"><div class="card"><div class="card-body">
+            <h2>@_metricas.TotalUsuarios</h2><p>Usuários cadastrados</p>
+        </div></div></div>
+        <div class="col"><div class="card"><div class="card-body">
+            <h2>@_metricas.NovosUltimos7Dias</h2><p>Novos em 7 dias</p>
+        </div></div></div>
+        <div class="col"><div class="card"><div class="card-body">
+            <h2>@_metricas.UsuariosComCheckinHoje</h2><p>Check-in hoje</p>
+        </div></div></div>
+        <div class="col"><div class="card"><div class="card-body">
+            <h2>@_metricas.UsuariosSemCheckin2Dias</h2><p>Sem check-in ontem nem hoje</p>
+        </div></div></div>
+    </div>
+
+    <h2 class="mt-4">Episódios de emergência</h2>
+    <ul>
+        <li>Na janela de graça: @_metricas.EpisodiosPorEstado.AguardandoJanela</li>
+        <li>Contato acionado: @_metricas.EpisodiosPorEstado.Acionados</li>
+        <li>Suspensos por heartbeat: @_metricas.EpisodiosPorEstado.SuspensosPorHeartbeat</li>
+    </ul>
+
+    <h2>Entregas e falhas por canal (7 dias)</h2>
+    @if (_metricas.EntregasFalhas7Dias.Count == 0)
+    {
+        <p>Nenhuma tentativa registrada nos últimos 7 dias.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>Canal</th><th>Entregas</th><th>Falhas</th></tr></thead>
+            <tbody>
+                @foreach (var canal in _metricas.EntregasFalhas7Dias)
+                {
+                    <tr><td>@canal.Canal</td><td>@canal.Entregas</td><td>@canal.Falhas</td></tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <h2 class="mt-4">Histórico</h2>
+    <p>
+        Período:
+        @foreach (var periodo in new[] { 7, 30, 90 })
+        {
+            <button class="btn @(_periodo == periodo ? "btn-primary" : "btn-outline-primary") btn-sm"
+                    @onclick="() => TrocarPeriodoAsync(periodo)">@periodo dias</button>
+        }
+    </p>
+
+    @if (_series is not null)
+    {
+        <GraficoSerie Titulo="Check-ins por dia" Pontos="_series.CheckinsPorDia" />
+        <GraficoSerie Titulo="Novos usuários por dia" Pontos="_series.NovosUsuariosPorDia" Cor="#26b050" />
+        <GraficoSerie Titulo="Episódios abertos por dia" Pontos="_series.EpisodiosPorDia" Cor="#e6a817" />
+        <GraficoSerie Titulo="Acionamentos por dia" Pontos="_series.AcionamentosPorDia" Cor="#b32121" />
+        @foreach (var canal in _series.EntregasFalhasPorCanal)
+        {
+            <GraficoSerie Titulo="@($"Entregas — {canal.Canal}")" Pontos="canal.Entregas" Cor="#26b050" />
+            <GraficoSerie Titulo="@($"Falhas — {canal.Canal}")" Pontos="canal.Falhas" Cor="#b32121" />
+        }
+    }
+}
+
+@code {
+    private MetricasAdminDto? _metricas;
+    private SeriesHistoricasDto? _series;
+    private string? _erro;
+    private int _periodo = 30;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var metricas = await Metricas.MetricasAsync();
+        if (!metricas.Success)
+        {
+            _erro = metricas.MessageErro;
+            return;
+        }
+
+        _metricas = metricas.Data;
+        await CarregarSeriesAsync();
+    }
+
+    private async Task TrocarPeriodoAsync(int periodo)
+    {
+        _periodo = periodo;
+        await CarregarSeriesAsync();
+    }
+
+    private async Task CarregarSeriesAsync()
+    {
+        var series = await Metricas.SeriesHistoricasAsync(_periodo);
+        if (series.Success)
+            _series = series.Data;
+        else
+            _erro = series.MessageErro;
+    }
+}

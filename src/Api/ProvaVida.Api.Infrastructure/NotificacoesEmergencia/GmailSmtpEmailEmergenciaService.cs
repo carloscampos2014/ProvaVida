@@ -70,6 +70,17 @@ public sealed class GmailSmtpEmailEmergenciaService : IEmailEmergenciaService
             "aviso de retorno",
             cancellationToken);
 
+    /// <inheritdoc />
+    public Task<ResultadoEnvioEmail> EnviarTesteAsync(
+        string destino,
+        CancellationToken cancellationToken = default) =>
+        EnviarAsync(
+            destino,
+            TemplatesTesteEnvio.AssuntoEmail,
+            TemplatesTesteEnvio.CorpoEmail,
+            "teste do Admin",
+            cancellationToken);
+
     private async Task<ResultadoEnvioEmail> EnviarAsync(
         string destino,
         string assunto,

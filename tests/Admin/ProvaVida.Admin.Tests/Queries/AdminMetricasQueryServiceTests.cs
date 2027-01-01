@@ -111,5 +111,13 @@ public class AdminMetricasQueryServiceTests
 
         public override Task<Result<int>> UsuariosSemCheckinAsync(int dias) =>
             Task.FromResult(Result<int>.Ok(_semCheckin));
+
+        public override Task<Result<EpisodiosPorEstadoDto>> EpisodiosPorEstadoAsync() =>
+            Task.FromResult(Result<EpisodiosPorEstadoDto>.Ok(new EpisodiosPorEstadoDto()));
+
+        public override Task<Result<IReadOnlyList<EntregasFalhasCanalDto>>>
+            EntregasFalhasPorCanal7DiasAsync() =>
+            Task.FromResult(Result<IReadOnlyList<EntregasFalhasCanalDto>>.Ok(
+                Array.Empty<EntregasFalhasCanalDto>()));
     }
 }

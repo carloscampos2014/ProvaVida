@@ -53,4 +53,13 @@ public interface IEmailEmergenciaService
         string nomeUsuario,
         DateOnly dataRetorno,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Teste de envio disparado pelo Admin (Fase 8, task 8.5, RF-805):
+    /// texto fixo de teste (<see cref="TemplatesTesteEnvio"/>), nunca o de
+    /// emergência, para o destino que o admin digitou.
+    /// </summary>
+    Task<ResultadoEnvioEmail> EnviarTesteAsync(
+        string destino,
+        CancellationToken cancellationToken = default);
 }

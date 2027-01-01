@@ -44,4 +44,12 @@ public interface ISmsEmergenciaService
         string nomeUsuario,
         DateOnly dataRetorno,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Teste de envio disparado pelo Admin (Fase 8, task 8.5, RF-805):
+    /// texto fixo de teste (<see cref="TemplatesTesteEnvio.TextoSms"/>).
+    /// </summary>
+    Task<ResultadoEnvioSms> EnviarTesteAsync(
+        string destino,
+        CancellationToken cancellationToken = default);
 }

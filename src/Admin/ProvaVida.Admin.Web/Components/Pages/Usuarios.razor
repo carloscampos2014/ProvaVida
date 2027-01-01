@@ -1,0 +1,108 @@
+@page "/usuarios"
+@rendermode InteractiveServer
+@using System.Globalization
+@using ProvaVida.Admin.Application.Dtos
+@using ProvaVida.Admin.Application.Queries
+@inject IAdminUsuariosQueryService UsuariosQuery
+
+<PageTitle>Usuários — ProvaVida Admin</PageTitle>
+
+<h1>Usuários</h1>
+
+<p>
+    <input placeholder="Buscar por nome ou e-mail" @bind="_busca" />
+    <label>
+        <input type="checkbox" @bind="_somenteAtrasados" /> Só check-in atrasado
+    </label>
+    <button class="btn btn-primary btn-sm" @onclick="BuscarAsync">Buscar</button>
+</p>
+
+@if (_erro is not null)
+{
+    <p class="text-danger">Não foi possível carregar os usuários: @_erro</p>
+}
+else if (_pagina is null)
+{
+    <p>Carregando…</p>
+}
+else if (_pagina.Itens.Count == 0)
+{
+    <p>Nenhum usuário encontrado.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Nome</th><th>E-mail</th><th>Cadastro</th>
+                <th>Último check-in</th><th>Último heartbeat</th><th>Episódio</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var usuario in _pagina.Itens)
+            {
+                <tr class="@(usuario.CheckinAtrasado ? "table-warning" : null)">
+                    <td><a href="usuarios/@usuario.Id">@usuario.Nome</a></td>
+                    <td>@usuario.EmailMascarado</td>
+                    <td>@FormatarInstante(usuario.CriadoEm)</td>
+                    <td>@(usuario.UltimoCheckin?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "nunca")</td>
+                    <td>@(usuario.UltimoHeartbeat is null ? "—" : FormatarInstante(usuario.UltimoHeartbeat.Value))</td>
+                    <td>@(usuario.EstadoEpisodio ?? "—")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p>
+        @_pagina.Total usuário(s) — página @_pagina.Pagina de @_pagina.TotalPaginas
+        <button class="btn btn-outline-primary btn-sm" disabled="@(_pagina.Pagina <= 1)"
+                @onclick="() => MudarPaginaAsync(_pagina.Pagina - 1)">Anterior</button>
+        <button class="btn btn-outline-primary btn-sm" disabled="@(_pagina.Pagina >= _pagina.TotalPaginas)"
+                @onclick="() => MudarPaginaAsync(_pagina.Pagina + 1)">Próxima</button>
+    </p>
+}
+
+@code {
+    private UsuariosPaginaDto? _pagina;
+    private string? _erro;
+    private string _busca = string.Empty;
+    private bool _somenteAtrasados;
+    private int _paginaAtual = 1;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task BuscarAsync()
+    {
+        _paginaAtual = 1;
+        await CarregarAsync();
+    }
+
+    private async Task MudarPaginaAsync(int pagina)
+    {
+        _paginaAtual = pagina;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        var resultado = await UsuariosQuery.ListarAsync(new FiltroUsuariosAdmin
+        {
+            Busca = _busca,
+            SomenteAtrasados = _somenteAtrasados,
+            Pagina = _paginaAtual,
+        });
+
+        if (resultado.Success)
+        {
+            _pagina = resultado.Data;
+            _erro = null;
+        }
+        else
+        {
+            _erro = resultado.MessageErro;
+        }
+    }
+
+    private static string FormatarInstante(DateTimeOffset instante) =>
+        instante.ToOffset(TimeSpan.FromHours(-3))
+            .ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+}
