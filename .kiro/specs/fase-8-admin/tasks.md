@@ -1,0 +1,105 @@
+# Tasks — Fase 8: Painel Admin
+
+> Numeração do `docs/Cronograma.md` mantida (8.1–8.7), sem remapeamento.
+> A **8.1 já está entregue** (projetos Blazor Server, Basic Auth por
+> `ADMIN_USUARIO`/`ADMIN_SENHA`, localhost:5019 para SSH tunnel,
+> PostgreSQL direto, métricas consultáveis com testes) — não é
+> reimplementada; as tasks abaixo são o que resta.
+>
+> Spec **RASCUNHO para revisão do Carlos** (2027-01-01): decisões
+> pendentes 1–5 no requirements; as tasks assumem as recomendações.
+> Cada task é implementável e testável separadamente, nesta ordem, em
+> branch a partir de `dev-refatoracao`. Merge é do Carlos. Nenhum teste
+> automatizado envia mensagem real nem gasta crédito.
+
+## 8.1 — Scaffolding Admin ✅ (já entregue, não refazer)
+
+- [x] Projetos `Admin.Application`, `Admin.Infrastructure`, `Admin.Web`
+      (Blazor Server) + `Admin.Tests`, compilando e testando no CI
+- [x] Basic Auth com credencial única em variável de ambiente, fechado
+      sem configuração; localhost:5019 (SSH tunnel)
+- [x] Conexão PostgreSQL direta (Dapper) e métricas agregadas
+      (`MetricasAdminDto`) com testes unitários e de integração
+
+## 8.2 — Dashboard usuários
+
+- [ ] Home vira dashboard: métricas da 8.1 na tela (+ episódios por
+      estado e entregas/falhas por canal, se DECISÃO PENDENTE 5 = b);
+      menu real no lugar do template (remover Counter/Weather)
+- [ ] Query de usuários paginada com busca nome/e-mail e filtro
+      "check-in atrasado" (critério da Fase 7), último check-in, último
+      heartbeat e estado do episódio
+- [ ] Tela de lista + detalhe do usuário (contato de emergência
+      conforme DECISÃO PENDENTE 4), atalhos para 8.3/8.4 filtrados
+- [ ] Declarar/corrigir o fuso de "check-in hoje" da 8.1
+      (`CURRENT_DATE` do banco vs America/Sao_Paulo)
+- [ ] Testes de integração da query (paginação, busca, filtro,
+      usuário sem check-in, episódio aberto) e unitários de
+      máscara/filtro
+- **Aceite:** Build & Test verde; lista nunca carrega a tabela inteira
+
+## 8.3 — Dashboard notificações
+
+- [ ] Leitura do histórico no Admin (query própria espelhando a 7.6,
+      leitura do design; ou mover para `Shared` se o Carlos preferir),
+      filtros usuário/período/estado, paginação 200/500, destino
+      mascarado
+- [ ] Tela de notificações: episódios e tentativas, mais recentes
+      primeiro, erro sem segredo, sem corpo de mensagem
+- [ ] Testes de integração (filtros combinados, ordem, vazio, máscara)
+- **Aceite:** o que a 7.5 registrou aparece na tela sem tocar na
+      máquina de estados
+
+## 8.4 — Dashboard check-ins
+
+- [ ] Query de check-ins por usuário paginada (data local +
+      `criado_em`) e último heartbeat
+- [ ] Tela/aba no detalhe do usuário, sem coordenada/mapa
+- [ ] Testes de integração da query
+- **Aceite:** histórico de um usuário conferível sem SQL na mão
+
+## 8.5 — Testes de envio
+
+- [ ] Endpoint interno na API para disparo de teste (segredo
+      compartilhado em variável de ambiente, comparação em tempo
+      constante), usando os canais da Fase 7 com texto de teste fixo;
+      canal desativado devolve desativado com as variáveis que faltam
+- [ ] Registro do disparo manual (tabela nova, migration no próximo
+      número livre após a V006 — confirmar) fora da tabela de episódios
+- [ ] Tela de testes: canal, destino digitado, confirmação mostrando
+      destino, resultado tipado exibido; testes recentes listados
+- [ ] Testes com canais fake na API (segredo errado não envia,
+      desativado, sucesso/falha) e no Admin; nenhum envio real
+- **Aceite:** testar canal sem esperar episódio nem poluir o histórico
+      de emergência
+
+## 8.6 — Controle de backup
+
+- [ ] Levantar com o Carlos o que já existe na VM (rotina de `pg_dump`,
+      destino, retenção) e declarar no tasks o que foi encontrado
+- [ ] Tela de backup: último backup (quando, tamanho, caminho) a
+      partir do que a rotina produz; se não houver rotina, a tela diz
+      isso em vez de fingir
+- [ ] Disparo manual com comando fixo no código, timeout e registro
+      de auditoria — somente se DECISÃO PENDENTE 2 autorizar; sem
+      restore e sem download pela tela nesta fase
+- [ ] Testes da leitura de estado e do montador de comando (sem rodar
+      `pg_dump` de verdade em teste)
+- **Aceite:** estado do backup visível sem SSH; disparo, se existir,
+      não aceita entrada da tela como comando
+
+## 8.7 — Testes e fechamento
+
+- [ ] Revisão RF-801–RF-807 contra o código, matriz RF × prova no
+      tasks.md; lacuna vira teste, divergência vira correção
+- [ ] Testes do Basic Auth (401 sem credencial/errada/sem variáveis;
+      passa com a certa; bypass só infraestrutura Blazor)
+- [ ] Roteiro manual controlado: subir o Admin local/VM via SSH tunnel
+      com a credencial do Carlos, conferir cada tela com dados de
+      teste, disparar teste de envio para o próprio Carlos (depende
+      das credenciais da Fase 7), conferir backup; caixinha
+      passou/falhou por passo
+- [ ] Executar o roteiro manual (Carlos) — fica desmarcado até ele
+      rodar
+- **Aceite:** fase fecha com o roteiro executado e resultado registrado;
+      o que teste automatizado não prova fica declarado
