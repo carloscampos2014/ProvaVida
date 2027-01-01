@@ -115,8 +115,10 @@ public class EpisodiosEmergenciaServiceTests
         public StatusEnvioEmail Status { get; set; } = StatusEnvioEmail.Enviado;
         public string? LancarParaDestino { get; set; }
         public int Acionamentos { get; private set; }
+        public string? UltimoDestino { get; private set; }
         public int Avisos { get; private set; }
         public int Retornos { get; private set; }
+        public string? UltimoDestino { get; private set; }
 
         private ResultadoEnvioEmail Resultado(string destino)
         {
@@ -135,6 +137,7 @@ public class EpisodiosEmergenciaServiceTests
             CancellationToken cancellationToken = default)
         {
             Acionamentos++;
+            UltimoDestino = destino;
             return Task.FromResult(Resultado(destino));
         }
 
@@ -174,6 +177,7 @@ public class EpisodiosEmergenciaServiceTests
             CancellationToken cancellationToken = default)
         {
             Acionamentos++;
+            UltimoDestino = destino;
             return Task.FromResult(Resultado());
         }
 
@@ -199,6 +203,7 @@ public class EpisodiosEmergenciaServiceTests
         public StatusEnvioSms Status { get; set; } = StatusEnvioSms.Enviado;
         public int Acionamentos { get; private set; }
         public int Retornos { get; private set; }
+        public string? UltimoDestino { get; private set; }
 
         private ResultadoEnvioSms Resultado() => Status switch
         {
@@ -212,6 +217,7 @@ public class EpisodiosEmergenciaServiceTests
             CancellationToken cancellationToken = default)
         {
             Acionamentos++;
+            UltimoDestino = destino;
             return Task.FromResult(Resultado());
         }
 
@@ -277,15 +283,17 @@ public class EpisodiosEmergenciaServiceTests
         int maiorTentativaLigacao = 0,
         int maiorTentativaRetorno = 0,
         DateTimeOffset? ultimaTentativaAcionamento = null,
-        DateTimeOffset? ultimaTentativaRetorno = null) => new()
+        DateTimeOffset? ultimaTentativaRetorno = null,
+        string contatoEmail = "joao@example.com",
+        string contatoWhatsapp = "11988888888") => new()
     {
         UsuarioId = usuarioId ?? Guid.NewGuid(),
         Nome = "Maria",
         Email = email,
         Whatsapp = "11999999999",
         ContatoEmergenciaNome = "João",
-        ContatoEmergenciaEmail = "joao@example.com",
-        ContatoEmergenciaWhatsapp = "11988888888",
+        ContatoEmergenciaEmail = contatoEmail,
+        ContatoEmergenciaWhatsapp = contatoWhatsapp,
         DataUltimoCheckin = D,
         DataUltimoCheckinAtual = semCheckin ? null : dataAtual ?? D,
         CriadoEm = criadoEm ?? new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero),
@@ -756,5 +764,73 @@ public class EpisodiosEmergenciaServiceTests
         c.Repo.ProximoPendente = c.Relogio.Agora + TimeSpan.FromMinutes(20);
         var comPendente = await c.Servico.CalcularProximoEventoAsync();
         comPendente.Should().Be(c.Relogio.Agora + TimeSpan.FromMinutes(20));
+    }
+
+    // ── Lacunas fechadas na revisão da 7.7 ─────────────────────────────
+
+    [Fact]
+    public async Task Deteccao_Camada2CanaisDesativados_AbreJanelaMesmoAssim()
+    {
+        // RF-702.2 + RF-708.2: sem credencial o aviso não sai, mas a
+        // janela de 6h abre e o episódio anda — canal desativado não
+        // trava a regra, e fica registrado como 'desativado'.
+        var c = new Cenario();
+        c.Email.Status = StatusEnvioEmail.Desativado;
+        c.WhatsApp.Status = StatusEnvioWhatsApp.Desativado;
+        c.Repo.CandidatosDeteccao.Add(Candidato());
+
+        await c.Servico.ExecutarDeteccaoAsync();
+
+        var estado = c.Repo.EstadosSalvos.Should().ContainSingle().Subject;
+        estado.Estado.Should().Be(EstadosEpisodioEmergencia.AguardandoResposta);
+        estado.Janela.Should().Be(Deteccao + TimeSpan.FromHours(6));
+        c.Repo.Tentativas.Values.Should()
+            .OnlyContain(t => t.Status == StatusTentativaEmergencia.Desativado);
+    }
+
+    [Fact]
+    public async Task Acionamento_TentativaJaRegistrada_NaoReenviaCanal()
+    {
+        // RF-704.3: processo morto no meio deixou a tentativa de e-mail
+        // registrada ('tentando'); ao voltar, esse canal não reenvia e
+        // os demais completam o acionamento sem ligação.
+        var c = new Cenario();
+        c.Relogio.Agora = Expiracao;
+        var candidato = Candidato(
+            estado: EstadosEpisodioEmergencia.AguardandoResposta);
+        c.Repo.Tentativas[(
+            candidato.UsuarioId, D, TiposNotificacaoEmergencia.Acionamento,
+            CanaisNotificacaoEmergencia.Email, 1)] =
+            (StatusTentativaEmergencia.Tentando, null, null);
+        c.Repo.JanelasExpiradas.Add(candidato);
+
+        await c.Servico.ExecutarExpiracoesAsync();
+
+        c.Email.Acionamentos.Should().Be(0);
+        c.WhatsApp.Acionamentos.Should().Be(1);
+        c.Sms.Acionamentos.Should().Be(1);
+        c.Ligacao.Chamadas.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Repeticao_ContatoAlteradoNoMeioDoEpisodio_UsaDadosNovos()
+    {
+        // RF-707.3: usuário trocou o contato depois do acionamento que
+        // falhou em tudo; a repetição do dia seguinte vai para os dados
+        // novos, não para os do episódio original.
+        var c = new Cenario();
+        c.Repo.CandidatosDeteccao.Add(Candidato(
+            estado: EstadosEpisodioEmergencia.Disparado,
+            maiorTentativaAcionamento: 1,
+            maiorTentativaLigacao: 2,
+            ultimaTentativaAcionamento: Deteccao.AddDays(-1),
+            contatoEmail: "novo-contato@example.com",
+            contatoWhatsapp: "11977777777"));
+
+        await c.Servico.ExecutarDeteccaoAsync();
+
+        c.Email.UltimoDestino.Should().Be("novo-contato@example.com");
+        c.WhatsApp.UltimoDestino.Should().Be("11977777777");
+        c.Sms.UltimoDestino.Should().Be("11977777777");
     }
 }

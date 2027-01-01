@@ -152,9 +152,16 @@
 
 ## 7.7 — Testes finais + teste real controlado
 
-- [ ] Revisar cobertura RF-701 a RF-708 contra código e testes, fechar
+- [x] Revisar cobertura RF-701 a RF-708 contra código e testes, fechar
       lacunas fecháveis sem provedor real, matriz RF × prova neste arquivo
-- [ ] Roteiro de teste real controlado registrado junto ao spec, executado
+  - Revisado (7.7): nenhuma divergência de código encontrada. Lacunas de
+    prova fechadas com 3 testes novos em
+    `EpisodiosEmergenciaServiceTests`: camada 2 com canais desativados
+    abre a janela mesmo assim (RF-702.2/708.2), tentativa já registrada
+    ('tentando' de processo morto) não reenvia o canal (RF-704.3) e
+    repetição usa contato alterado no meio do episódio (RF-707.3).
+    Matriz RF × prova abaixo
+- [x] Roteiro de teste real controlado registrado junto ao spec, executado
       **com o próprio Carlos como usuário e contato de emergência** antes de
       qualquer terceiro: conta de teste sem check-in até a detecção (ou
       ambiente/relógio de teste equivalente, declarado), conferir suspensão
@@ -162,6 +169,50 @@
       acionamento nos três canais, forçar falha dos três para ouvir a
       ligação, aviso de retorno, histórico gravado e custo real debitado no
       Twilio
+  - Roteiro em `roteiro-teste-real-controlado.md` (nesta pasta): sem
+    botão de forçar episódio no produto — atalho declarado é recuar o
+    check-in da conta de teste no banco (com os cuidados escritos) ou
+    esperar os 2 dias de verdade
 - [ ] **Executar o roteiro real (Carlos)** e registrar resultado e custo por
       acionamento antes de considerar a fase pronta para terceiros
 - **Aceite:** roteiro executado e registrado; fase só fecha com o teste dele
+
+### Matriz RF × prova (revisão da 7.7)
+
+| RF | Prova (teste/classe) |
+|---|---|
+| 701.1 elegível D anteontem | `Deteccao_ElegivelSemHeartbeat_AvisaUsuarioEAbreJanela`; integração `Deteccao_ElegivelAnteontem_ForaOntemEDisparadoComEntrega` |
+| 701.2 nunca check-in, conta 48h+ | `Deteccao_NuncaFezCheckinConta48h_AvisaUsuario` + `...ContaNova_NaoAbreEpisodio`; integração `Deteccao_NuncaFezCheckin_SoComConta48h` |
+| 701.3 check-in ontem/hoje fora | `Deteccao_CheckinOntem_NaoAbreEpisodio` |
+| 701.4 falso alarme offline | Limite declarado no spec; mitigação provada por RF-705 (retorno) e texto RF-706 |
+| 701.5 conta excluída | Integração `ExcluirConta_CascadeApagaNotificacoes` |
+| 701.6 recuperação pós-queda | `DeteccaoDevida_RecuperacaoAposQueda` (teoria), `Ciclo_DeteccaoPerdida_RodaNaSubida`; integração `UltimaDeteccao_RegistraERecupera` |
+| 702.1 heartbeat suspende/reavalia | `Deteccao_HeartbeatRecente_SuspendeSemAvisar`, `Deteccao_HeartbeatParouDeVir_AndaParaCamada2NoDiaSeguinte` |
+| 702.2 aviso uma vez + janela 6h | `Deteccao_ElegivelSemHeartbeat...` (janela), `Deteccao_Repetida_NaoDuplicaAviso`, `Deteccao_Camada2CanaisDesativados_AbreJanelaMesmoAssim` (7.7) |
+| 702.3 canais do aviso | `Email/WhatsAppEmergenciaServiceTests.AvisoUsuario_*`; SMS/voz sem método de aviso (interface) |
+| 702.4 só check-in cancela | `JanelaExpirada_ComCheckinNaJanela_CancelaSemAcionar`, `JanelaExpirada_HeartbeatNaJanela_NaoCancela` |
+| 702.5 expirou aciona | `JanelaExpirada_SemCheckin_AcionaTresCanaisSemLigar` |
+| 703.1 três em paralelo | `EpisodiosEmergenciaService.AcionarContatoAsync` (`Task.WhenAll`); textos em `Templates*_Emergencia` testados literais |
+| 703.2 fallback ligação ×2 | `Acionamento_TresFalham_LigaEAgendaSegundaTentativa`, `...LigacaoAtendida_NaoAgendaRetry`, `RetryLigacao_SegundaTentativa_NaoAgendaTerceira`, `RetryLigacao_UsuarioVoltou_NaoLiga`; canal em `LigacaoEmergenciaServiceTests` (atendida/caixa postal/TTS ×2) |
+| 703.3 um entregou, não liga | `Acionamento_UmCanalFalha_NaoLiga` |
+| 703.4 falha registrada, sem reenvio | Tentativas gravadas nos testes de acionamento; histórico 7.6 |
+| 703.5 contato sem WhatsApp | Canal falha isolado (`Acionamento_ComDestinoInvalido_DeveFalharSemTocarRede` nos canais); ligação usa o mesmo número (`LigarParaContatoAsync`) |
+| 704.1 uma vez por episódio | `Deteccao_DisparadoComEntrega_NuncaRepete` |
+| 704.2 repete só sem entrega | `Deteccao_DisparadoSemEntrega_RepeticaoNoDiaSeguinte`, `...JaTentouHoje_NaoRepete` |
+| 704.3 unicidade no banco | Integração `Tentativa_MesmaChave_DuplicidadeSeguradaPelaUnicidade`; `Acionamento_TentativaJaRegistrada_NaoReenviaCanal` (7.7) |
+| 704.4 registro completo | Revisão 7.6 (`EnviarComRegistroAsync`); integração `Historico_PorUsuario_IsolaEDevolveCamposCompletos` |
+| 704.5 sem corpo da mensagem | Colunas da V006 (sem corpo); histórico devolve destino mascarado |
+| 705 retorno uma vez, canais certos | `Retorno_SoCanaisQueFuncionaram_UmaVez`, `Retorno_SemAcionamento_NaoEnvia`, `Retorno_FalhouHoje_NaoRepeteNoMesmoDia`; integração `RetornoPendente_SoComEntregaEUsuarioDeVolta` |
+| 706 textos literais | `Templates_DevemSerOsTextosAprovadosLiterais` (WhatsApp/SMS), e-mail e voz nos testes de canal |
+| 707.1 destino inválido isolado | Testes `...DestinoInvalido...` dos quatro canais + `TelefoneE164` |
+| 707.2 não adivinhar dado | `Normalizar_ComNumeroInvalido_DeveRecusar` (outro país, sem 9, DDD inválido) |
+| 707.3 contato novo na próxima | `Repeticao_ContatoAlteradoNoMeioDoEpisodio_UsaDadosNovos` (7.7) |
+| 708.1 segredos só em ambiente | `*Options` lendo `EMAIL_*`/`TWILIO_*`; log com destino mascarado testado nos canais |
+| 708.2 desativado sem derrubar | `Desativado_*` nos quatro canais, `Options_SemVariaveis_*`, `Acionamento_CanaisDesativados_RegistraDesativadoSemEnviar` |
+| 708.3 custo | Desenho (uma vez, fallback) + SMS 3/2 segmentos declarado (7.3); custo real só no teste do Carlos |
+| 708.4 nenhum envio real em teste | Todos os testes com fakes de transporte/canal |
+| 708.5 template Meta | Pré-requisito do Carlos (7.2, segue aberto); código nasce desativado sem template |
+
+O que a revisão **não** prova (só o teste real prova): Twilio/Gmail
+aceitando de verdade, template aprovado, ligação atendida/caixa postal
+real, e-mail fora do spam, custo debitado.
