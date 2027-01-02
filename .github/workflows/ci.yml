@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DOCKER_HOST: unix:///var/run/docker.sock
+      DB_CONNECTION_STRING: "Host=localhost;Port=5432;Database=provavida;Username=postgres;Password=postgres"
 
     steps:
       - name: Checkout
@@ -60,6 +61,11 @@ jobs:
           dotnet build tests/Mobile/ProvaVida.Mobile.IntegrationTests/ProvaVida.Mobile.IntegrationTests.csproj --no-restore -c Release
           dotnet build tests/Admin/ProvaVida.Admin.Tests/ProvaVida.Admin.Tests.csproj --no-restore -c Release
 
+      - name: Start PostgreSQL container
+        run: |
+          docker run -d --name postgres-test -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=provavida -p 5432:5432 postgres:16
+          sleep 10
+
       - name: Test (excluindo MAUI)
         run: |
           dotnet test tests/Api/ProvaVida.Api.Tests/ProvaVida.Api.Tests.csproj --no-build -c Release --logger "console;verbosity=normal"
@@ -67,3 +73,9 @@ jobs:
           dotnet test tests/Mobile/ProvaVida.Mobile.Tests/ProvaVida.Mobile.Tests.csproj --no-build -c Release --logger "console;verbosity=normal"
           dotnet test tests/Mobile/ProvaVida.Mobile.IntegrationTests/ProvaVida.Mobile.IntegrationTests.csproj --no-build -c Release --logger "console;verbosity=normal"
           dotnet test tests/Admin/ProvaVida.Admin.Tests/ProvaVida.Admin.Tests.csproj --no-build -c Release --logger "console;verbosity=normal"
+
+      - name: Stop PostgreSQL container
+        if: always()
+        run: |
+          docker stop postgres-test || true
+          docker rm postgres-test || true

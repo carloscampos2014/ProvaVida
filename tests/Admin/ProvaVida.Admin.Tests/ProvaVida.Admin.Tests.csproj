@@ -12,7 +12,7 @@
     <PackageReference Include="FluentAssertions" Version="7.2.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="Moq" Version="4.20.72" />
-    <PackageReference Include="Testcontainers.PostgreSql" Version="4.4.0" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="4.14.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
@@ -22,9 +22,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 8.7: HttpContext/StatusCodes do teste do Basic Auth -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\src\Shared\ProvaVida.Shared.csproj" />
     <ProjectReference Include="..\..\..\src\Admin\ProvaVida.Admin.Application\ProvaVida.Admin.Application.csproj" />
     <ProjectReference Include="..\..\..\src\Admin\ProvaVida.Admin.Infrastructure\ProvaVida.Admin.Infrastructure.csproj" />
+    <!-- 8.7: teste do BasicAuthMiddleware, que mora no Admin.Web -->
+    <ProjectReference Include="..\..\..\src\Admin\ProvaVida.Admin.Web\ProvaVida.Admin.Web.csproj" />
   </ItemGroup>
 
 </Project>

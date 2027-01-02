@@ -1,0 +1,152 @@
+@page "/notificacoes"
+@rendermode InteractiveServer
+@using System.Globalization
+@using ProvaVida.Admin.Application.Dtos
+@using ProvaVida.Admin.Application.Queries
+@inject IAdminNotificacoesQueryService NotificacoesQuery
+
+<PageTitle>Notificações — ProvaVida Admin</PageTitle>
+
+<h1>Notificações de emergência</h1>
+
+<p>
+    <label>
+        Estado do episódio
+        <select @bind="_estado">
+            <option value="">Todos</option>
+            @foreach (var estado in EstadosEpisodioAdmin.Todos)
+            {
+                <option value="@estado">@estado</option>
+            }
+        </select>
+    </label>
+    <label>De <input type="date" @bind="_de" /></label>
+    <label>Até <input type="date" @bind="_ate" /></label>
+    <label>Episódio (D) <input type="date" @bind="_episodioD" /></label>
+    <button class="btn btn-primary btn-sm" @onclick="BuscarAsync">Buscar</button>
+    @if (UsuarioId is not null)
+    {
+        <span>
+            Filtrado por usuário ·
+            <a href="usuarios/@UsuarioId">voltar ao usuário</a> ·
+            <a href="notificacoes">limpar filtro de usuário</a>
+        </span>
+    }
+</p>
+
+@if (_erro is not null)
+{
+    <p class="text-danger">Não foi possível carregar as notificações: @_erro</p>
+}
+else if (_pagina is null)
+{
+    <p>Carregando…</p>
+}
+else if (_pagina.Itens.Count == 0)
+{
+    <p>Nenhuma notificação encontrada.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Quando</th><th>Usuário</th><th>D</th><th>Tipo</th>
+                <th>Canal</th><th>Tent.</th><th>Destino</th><th>Status</th>
+                <th>Provedor</th><th>Erro</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in _pagina.Itens)
+            {
+                <tr class="@(item.EhEpisodio ? "table-secondary fw-bold" : null)">
+                    <td>@FormatarInstante(item.CriadoEm)</td>
+                    <td><a href="usuarios/@item.UsuarioId">@item.UsuarioNome</a></td>
+                    <td>@item.DataUltimoCheckin.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)</td>
+                    <td>@RotuloTipo(item.Tipo)</td>
+                    <td>@item.Canal</td>
+                    <td>@item.Tentativa</td>
+                    <td>@(item.DestinoMascarado ?? "—")</td>
+                    <td>@item.Status</td>
+                    <td>@(item.ProvedorId ?? "—")</td>
+                    <td>@(item.Erro ?? "—")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p>
+        @_pagina.Total registro(s) — página @_pagina.Pagina de @_pagina.TotalPaginas
+        <button class="btn btn-outline-primary btn-sm" disabled="@(_pagina.Pagina <= 1)"
+                @onclick="() => MudarPaginaAsync(_pagina.Pagina - 1)">Anterior</button>
+        <button class="btn btn-outline-primary btn-sm" disabled="@(_pagina.Pagina >= _pagina.TotalPaginas)"
+                @onclick="() => MudarPaginaAsync(_pagina.Pagina + 1)">Próxima</button>
+    </p>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "usuario")]
+    public Guid? UsuarioId { get; set; }
+
+    private NotificacoesPaginaDto? _pagina;
+    private string? _erro;
+    private string _estado = string.Empty;
+    private DateOnly? _de;
+    private DateOnly? _ate;
+    private DateOnly? _episodioD;
+    private int _paginaAtual = 1;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task BuscarAsync()
+    {
+        _paginaAtual = 1;
+        await CarregarAsync();
+    }
+
+    private async Task MudarPaginaAsync(int pagina)
+    {
+        _paginaAtual = pagina;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        var resultado = await NotificacoesQuery.ListarAsync(new FiltroNotificacoesAdmin
+        {
+            UsuarioId = UsuarioId,
+            // Dia America/Sao_Paulo (UTC-3 fixo, sem horário de verão):
+            // "até" na tela é o dia inteiro, fim exclusivo no dia seguinte.
+            De = _de is null ? null : InicioDoDiaSp(_de.Value),
+            Ate = _ate is null ? null : InicioDoDiaSp(_ate.Value.AddDays(1)),
+            DataUltimoCheckin = _episodioD,
+            Estado = _estado,
+            Pagina = _paginaAtual,
+        });
+
+        if (resultado.Success)
+        {
+            _pagina = resultado.Data;
+            _erro = null;
+        }
+        else
+        {
+            _erro = resultado.MessageErro;
+        }
+    }
+
+    private static DateTimeOffset InicioDoDiaSp(DateOnly dia) =>
+        new(dia.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+
+    private static string RotuloTipo(string tipo) => tipo switch
+    {
+        "episodio" => "Episódio",
+        "aviso_usuario" => "Aviso ao usuário",
+        "acionamento" => "Acionamento",
+        "retorno" => "Retorno",
+        _ => tipo,
+    };
+
+    private static string FormatarInstante(DateTimeOffset instante) =>
+        instante.ToOffset(TimeSpan.FromHours(-3))
+            .ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+}

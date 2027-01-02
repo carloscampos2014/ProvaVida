@@ -100,23 +100,24 @@
 
 ---
 
-## Fase 6 — Notificações Push
+## Fase 6 — Lembretes Locais de Check-in
 
-**Objetivo:** Servidor envia push notifications nos momentos certos.
+**Objetivo:** O próprio app Android agenda lembretes locais (decisão de
+2026-12-30, substituindo o desenho original de push do servidor via FCM —
+ver `.kiro/specs/fase-6-notificacoes-push/`).
 
 | # | Entrega | Descrição |
 |---|---------|-----------|
-| 6.1 | Integração FCM/APNs | Configurar push notification no projeto Api |
-| 6.2 | Registro de device token | App envia device token ao servidor no login |
-| 6.3 | NotificacaoPushUsuarioWorker | Worker agendado 20h — push para usuários sem check-in no dia |
-| 6.4 | NotificacaoPushEmergenciaWorker | Worker agendado 21h D+2 — push para usuários 2 dias sem check-in |
-| 6.5 | Testes | Cobertura dos workers e lógica de elegibilidade |
+| 6.1 | Regras + serviço | Elegibilidade dos lembretes e serviço de agendamento, com testes |
+| 6.2 | Agendamento Android | AlarmManager, receivers, canal de notificação e permissões |
+| 6.3 | Integração | Login, abertura, check-in, sync, logoff e exclusão agendam/cancelam |
+| 6.4 | Testes | Cobertura das regras + roteiro manual em aparelho real |
 
 ---
 
 ## Fase 7 — Notificações Multicanal (Contato de Emergência)
 
-**Objetivo:** No 3º dia sem check-in, acionar contato de emergência por múltiplos canais.
+**Objetivo:** Regra do `backup-original` (decisão de 2026-12-31): detecção diária 20h50 de quem está há 48h sem check-in, heartbeat de 24h suspende, aviso ao usuário + janela de graça de 6h, e só então acionar o contato de emergência por múltiplos canais. Spec: `.kiro/specs/fase-7-multicanal-emergencia/`.
 
 | # | Entrega | Descrição |
 |---|---------|-----------|
@@ -124,7 +125,7 @@
 | 7.2 | Integração WhatsApp | Configurar API WhatsApp Business |
 | 7.3 | Integração SMS | Configurar provider de SMS |
 | 7.4 | Integração ligação de voz | Configurar provider de voz (ex: Twilio) |
-| 7.5 | NotificacaoMulticanalEmergenciaWorker | Worker D+3 — dispara e-mail + WhatsApp + SMS em paralelo; fallback ligação |
+| 7.5 | NotificacaoMulticanalEmergenciaWorker | Worker de episódios (48h/heartbeat/janela 6h) — dispara e-mail + WhatsApp + SMS em paralelo; fallback ligação |
 | 7.6 | Registro de notificações | Persistir histórico de notificações enviadas |
 | 7.7 | Testes | Cobertura do worker e lógica de fallback |
 
@@ -156,7 +157,7 @@
 | 3 | Check-in | Fase 2 |
 | 4 | Sincronismo e Heartbeat | Fase 3 |
 | 5 | Gestão de Conta | Fase 4 |
-| 6 | Notificações Push | Fase 5 |
+| 6 | Lembretes Locais | Fase 5 |
 | 7 | Notificações Multicanal | Fase 6 |
 | 8 | Painel Admin | Fase 7 |
 

@@ -70,7 +70,72 @@ jobs:
       - name: Publish API
         run: dotnet publish src/Api/ProvaVida.Api.Web/ProvaVida.Api.Web.csproj -c Release --no-build -o ./publish
 
-      - name: Deploy via SCP
+      - name: Publish Admin
+        run: dotnet publish src/Admin/ProvaVida.Admin.Web/ProvaVida.Admin.Web.csproj -c Release --no-build -o ./publish-admin
+
+      # Ambiente da VM a partir das secrets (padrao da backup-original).
+      # Secret ausente vira linha vazia: o canal nasce desativado e o deploy
+      # nao quebra. Nenhuma secret nova e necessaria: EMAIL_HOST/EMAIL_PORT
+      # tem padrao Gmail, template de WhatsApp e opcional (sem ele o envio
+      # vai em texto livre, como na backup-original) e o segredo do teste
+      # de envio deriva de ADMIN_SENHA se ADMIN_TESTE_ENVIO_SEGREDO faltar.
+      # As linhas de template/segredo abaixo sao so repasse opcional.
+      - name: Atualizar variáveis de ambiente na VM
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          DB_CONNECTION_STRING: ${{ secrets.DB_CONNECTION_STRING }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          EMAIL_HOST: ${{ secrets.EMAIL_HOST }}
+          EMAIL_PORT: ${{ secrets.EMAIL_PORT }}
+          EMAIL_USUARIO: ${{ secrets.EMAIL_USUARIO }}
+          EMAIL_SENHA: ${{ secrets.EMAIL_SENHA }}
+          TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+          TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+          TWILIO_WHATSAPP_FROM: ${{ secrets.TWILIO_WHATSAPP_FROM }}
+          TWILIO_SMS_FROM: ${{ secrets.TWILIO_SMS_FROM }}
+          TWILIO_VOICE_FROM: ${{ secrets.TWILIO_VOICE_FROM }}
+          TWILIO_WHATSAPP_TEMPLATE_CONTATO: ${{ secrets.TWILIO_WHATSAPP_TEMPLATE_CONTATO }}
+          TWILIO_WHATSAPP_TEMPLATE_AVISO_USUARIO: ${{ secrets.TWILIO_WHATSAPP_TEMPLATE_AVISO_USUARIO }}
+          TWILIO_WHATSAPP_TEMPLATE_RETORNO: ${{ secrets.TWILIO_WHATSAPP_TEMPLATE_RETORNO }}
+          TWILIO_WHATSAPP_TEMPLATE_TESTE: ${{ secrets.TWILIO_WHATSAPP_TEMPLATE_TESTE }}
+          ADMIN_USUARIO: ${{ secrets.ADMIN_USUARIO }}
+          ADMIN_SENHA: ${{ secrets.ADMIN_SENHA }}
+          ADMIN_TESTE_ENVIO_SEGREDO: ${{ secrets.ADMIN_TESTE_ENVIO_SEGREDO }}
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          port: ${{ secrets.SSH_PORT }}
+          key: ${{ secrets.SSH_KEY }}
+          envs: DB_CONNECTION_STRING,JWT_SECRET,EMAIL_HOST,EMAIL_PORT,EMAIL_USUARIO,EMAIL_SENHA,TWILIO_ACCOUNT_SID,TWILIO_AUTH_TOKEN,TWILIO_WHATSAPP_FROM,TWILIO_SMS_FROM,TWILIO_VOICE_FROM,TWILIO_WHATSAPP_TEMPLATE_CONTATO,TWILIO_WHATSAPP_TEMPLATE_AVISO_USUARIO,TWILIO_WHATSAPP_TEMPLATE_RETORNO,TWILIO_WHATSAPP_TEMPLATE_TESTE,ADMIN_USUARIO,ADMIN_SENHA,ADMIN_TESTE_ENVIO_SEGREDO
+          script: |
+            sudo mkdir -p /etc/provavida /opt/provavida/api /opt/provavida/admin /opt/provavida/backups
+            sudo tee /etc/provavida/env > /dev/null <<ENVEOF
+            ASPNETCORE_ENVIRONMENT=Production
+            ASPNETCORE_URLS=http://localhost:5001
+            DB_CONNECTION_STRING=$DB_CONNECTION_STRING
+            JWT_SECRET=$JWT_SECRET
+            EMAIL_HOST=${EMAIL_HOST:-smtp.gmail.com}
+            EMAIL_PORT=${EMAIL_PORT:-587}
+            EMAIL_USUARIO=$EMAIL_USUARIO
+            EMAIL_SENHA=$EMAIL_SENHA
+            TWILIO_ACCOUNT_SID=$TWILIO_ACCOUNT_SID
+            TWILIO_AUTH_TOKEN=$TWILIO_AUTH_TOKEN
+            TWILIO_WHATSAPP_FROM=$TWILIO_WHATSAPP_FROM
+            TWILIO_SMS_FROM=$TWILIO_SMS_FROM
+            TWILIO_VOICE_FROM=$TWILIO_VOICE_FROM
+            TWILIO_WHATSAPP_TEMPLATE_CONTATO=$TWILIO_WHATSAPP_TEMPLATE_CONTATO
+            TWILIO_WHATSAPP_TEMPLATE_AVISO_USUARIO=$TWILIO_WHATSAPP_TEMPLATE_AVISO_USUARIO
+            TWILIO_WHATSAPP_TEMPLATE_RETORNO=$TWILIO_WHATSAPP_TEMPLATE_RETORNO
+            TWILIO_WHATSAPP_TEMPLATE_TESTE=$TWILIO_WHATSAPP_TEMPLATE_TESTE
+            ADMIN_USUARIO=$ADMIN_USUARIO
+            ADMIN_SENHA=$ADMIN_SENHA
+            ADMIN_TESTE_ENVIO_SEGREDO=$ADMIN_TESTE_ENVIO_SEGREDO
+            PROVAVIDA_API_URL=http://localhost:5001
+            ENVEOF
+            sudo chmod 600 /etc/provavida/env
+            sudo chown root:root /etc/provavida/env
+
+      - name: Deploy API via SCP
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.SSH_HOST }}
@@ -81,16 +146,51 @@ jobs:
           target: /opt/provavida/api/
           strip_components: 1
 
-      - name: Restart serviço
+      - name: Deploy Admin via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          port: ${{ secrets.SSH_PORT }}
+          key: ${{ secrets.SSH_KEY }}
+          source: publish-admin/*
+          target: /opt/provavida/admin/
+          strip_components: 1
+
+      # Admin em localhost:5019 (tunel SSH, Fase 8). Unidade criada uma vez;
+      # se ja existir, mantem. Sem ADMIN_USUARIO/ADMIN_SENHA o painel fecha.
+      - name: Garantir serviço do Admin e reiniciar serviços
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           port: ${{ secrets.SSH_PORT }}
           key: ${{ secrets.SSH_KEY }}
-          script: sudo systemctl restart provavida-api
+          script: |
+            if [ ! -f /etc/systemd/system/provavida-admin.service ]; then
+              sudo tee /etc/systemd/system/provavida-admin.service > /dev/null <<'UNITEOF'
+            [Unit]
+            Description=ProvaVida Admin (localhost:5019, tunel SSH)
+            After=network.target
 
-      - name: Health check
+            [Service]
+            WorkingDirectory=/opt/provavida/admin
+            ExecStart=/usr/bin/dotnet /opt/provavida/admin/ProvaVida.Admin.Web.dll
+            Restart=always
+            RestartSec=5
+            EnvironmentFile=/etc/provavida/env
+            Environment=ASPNETCORE_URLS=http://localhost:5019
+
+            [Install]
+            WantedBy=multi-user.target
+            UNITEOF
+              sudo systemctl daemon-reload
+              sudo systemctl enable provavida-admin
+            fi
+            sudo systemctl restart provavida-api
+            sudo systemctl restart provavida-admin
+
+      - name: Health check API
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SSH_HOST }}
@@ -98,3 +198,17 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           key: ${{ secrets.SSH_KEY }}
           script: sleep 5 && curl -f http://localhost:5001/scalar/v1 || exit 1
+
+      # Admin sem credencial responde 401: isso prova que subiu e esta fechado.
+      - name: Health check Admin
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          port: ${{ secrets.SSH_PORT }}
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            sleep 3
+            codigo=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5019/ || echo 000)
+            echo "Admin HTTP $codigo"
+            [ "$codigo" = "200" ] || [ "$codigo" = "401" ] || exit 1

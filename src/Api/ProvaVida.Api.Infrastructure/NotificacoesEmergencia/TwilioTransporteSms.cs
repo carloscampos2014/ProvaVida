@@ -1,0 +1,96 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+namespace ProvaVida.Api.Infrastructure.NotificacoesEmergencia;
+
+/// <summary>
+/// Transporte SMS de produção: API HTTP do Twilio (Messages com
+/// From/To/Body, sem template — SMS não passa pela Meta) usando o
+/// <see cref="HttpClient"/> da BCL — sem o SDK do Twilio, que é dependência
+/// pesada para uma VM de 951 MB e para chamadas REST simples. Autenticação
+/// Basic com Account SID + Auth Token; nenhum dos dois aparece em log nem
+/// em mensagem de erro.
+/// </summary>
+public sealed class TwilioTransporteSms : ITransporteSms
+{
+    private readonly SmsEmergenciaOptions _options;
+    private readonly HttpClient _httpClient;
+
+    /// <summary>
+    /// Inicializa o transporte. Único construtor público de propósito: o
+    /// registro no DI é por factory explícita no Program.cs, sem ambiguidade
+    /// de resolução (lição do LicenseManager, PR #363). O timeout do
+    /// <paramref name="httpClient"/> deve ser infinito — quem impõe o
+    /// timeout próprio do canal é o serviço, via CancellationToken.
+    /// </summary>
+    public TwilioTransporteSms(
+        SmsEmergenciaOptions options,
+        HttpClient httpClient)
+    {
+        _options = options;
+        _httpClient = httpClient;
+    }
+
+    /// <inheritdoc />
+    public async Task<string> EnviarTextoAsync(
+        string destinoE164,
+        string texto,
+        CancellationToken cancellationToken)
+    {
+        var campos = new Dictionary<string, string>
+        {
+            ["From"] = _options.RemetenteE164,
+            ["To"] = destinoE164,
+            ["Body"] = texto
+        };
+
+        var url =
+            $"https://api.twilio.com/2010-04-01/Accounts/{_options.AccountSid}/Messages.json";
+        using var requisicao = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new FormUrlEncodedContent(campos)
+        };
+        var credencial = Convert.ToBase64String(
+            Encoding.UTF8.GetBytes($"{_options.AccountSid}:{_options.AuthToken}"));
+        requisicao.Headers.Authorization =
+            new AuthenticationHeaderValue("Basic", credencial);
+
+        using var resposta = await _httpClient.SendAsync(requisicao, cancellationToken);
+        var corpo = await resposta.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!resposta.IsSuccessStatusCode)
+        {
+            // Só status + código/mensagem do Twilio: sem credencial, sem corpo
+            // da nossa mensagem (o corpo da resposta é o erro do provedor).
+            throw new InvalidOperationException(
+                $"Twilio recusou o envio (HTTP {(int)resposta.StatusCode}): " +
+                ExtrairErro(corpo));
+        }
+
+        using var documento = JsonDocument.Parse(corpo);
+        return documento.RootElement.TryGetProperty("sid", out var sid)
+               && sid.GetString() is { Length: > 0 } id
+            ? id
+            : throw new InvalidOperationException(
+                "Twilio aceitou o envio mas não devolveu o id da mensagem.");
+    }
+
+    private static string ExtrairErro(string corpoResposta)
+    {
+        try
+        {
+            using var documento = JsonDocument.Parse(corpoResposta);
+            var raiz = documento.RootElement;
+            var codigo = raiz.TryGetProperty("code", out var c) ? c.ToString() : "?";
+            var mensagem = raiz.TryGetProperty("message", out var m)
+                ? m.GetString()
+                : null;
+            return $"código {codigo}: {mensagem ?? "sem detalhe"}";
+        }
+        catch (JsonException)
+        {
+            return "resposta de erro não reconhecida";
+        }
+    }
+}
