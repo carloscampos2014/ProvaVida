@@ -239,6 +239,44 @@ public class TesteEnvio85Tests
             .NotContain("não faz check-in");
     }
 
+    [Fact]
+    public void Options_SemSegredoExplicito_DerivaDaSenhaDoAdmin()
+    {
+        var variaveis = new Dictionary<string, string?>
+        {
+            ["ADMIN_SENHA"] = "senha-admin-teste"
+        };
+
+        var options = TesteEnvioInternoOptions.TryCreate(
+            nome => variaveis.GetValueOrDefault(nome));
+
+        // Mesmo derivado que o Admin calcula (fórmula compartilhada);
+        // a senha em si nunca vai no header.
+        options.Segredo.Should().Be("46f051d75320af22d129d673d79c089fddadde8f7a780317542cbda5b1e93696");
+        options.Segredo.Should().NotBe("senha-admin-teste");
+    }
+
+    [Fact]
+    public void Options_SegredoExplicito_TemPrecedencia()
+    {
+        var variaveis = new Dictionary<string, string?>
+        {
+            ["ADMIN_TESTE_ENVIO_SEGREDO"] = "explicito",
+            ["ADMIN_SENHA"] = "senha-admin-teste"
+        };
+
+        TesteEnvioInternoOptions.TryCreate(
+                nome => variaveis.GetValueOrDefault(nome))
+            .Segredo.Should().Be("explicito");
+    }
+
+    [Fact]
+    public void Options_SemNada_Fecha()
+    {
+        TesteEnvioInternoOptions.TryCreate(_ => null)
+            .Segredo.Should().BeNull();
+    }
+
     [Theory]
     [InlineData("segredo", "segredo", true)]
     [InlineData("segredo", "outro", false)]

@@ -26,6 +26,7 @@ public class WhatsAppEmergenciaServiceTests
         public int Chamadas { get; private set; }
         public string? DestinoE164 { get; private set; }
         public string? TemplateId { get; private set; }
+        public string? Texto { get; private set; }
         public IReadOnlyList<string>? Variaveis { get; private set; }
         public string ProvedorId { get; init; } = "SM00000000000000000000000000000001";
         public Exception? ErroProgramado { get; init; }
@@ -41,6 +42,24 @@ public class WhatsAppEmergenciaServiceTests
             DestinoE164 = destinoE164;
             TemplateId = templateId;
             Variaveis = variaveis;
+
+            if (EsperarCancelamento)
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+
+            if (ErroProgramado is not null)
+                throw ErroProgramado;
+
+            return ProvedorId;
+        }
+
+        public async Task<string> EnviarTextoAsync(
+            string destinoE164,
+            string texto,
+            CancellationToken cancellationToken)
+        {
+            Chamadas++;
+            DestinoE164 = destinoE164;
+            Texto = texto;
 
             if (EsperarCancelamento)
                 await Task.Delay(Timeout.Infinite, cancellationToken);
@@ -272,16 +291,77 @@ public class WhatsAppEmergenciaServiceTests
     }
 
     [Fact]
-    public void Options_SemTemplate_DeveDevolverNull()
+    public void Options_SemTemplate_DeveMontarParaTextoLivre()
     {
+        // Como a backup-original: sem template aprovado o canal ativa
+        // e manda o texto aprovado em texto livre (Body).
         var variaveis = VariaveisCompletas();
+        variaveis.Remove("TWILIO_WHATSAPP_TEMPLATE_CONTATO");
+        variaveis.Remove("TWILIO_WHATSAPP_TEMPLATE_AVISO_USUARIO");
         variaveis.Remove("TWILIO_WHATSAPP_TEMPLATE_RETORNO");
 
         var options = WhatsAppEmergenciaOptions.TryCreate(
             nome => variaveis.GetValueOrDefault(nome), out var faltantes);
 
-        options.Should().BeNull();
-        faltantes.Should().ContainSingle("TWILIO_WHATSAPP_TEMPLATE_RETORNO");
+        options.Should().NotBeNull();
+        options!.TemplateAcionamentoContato.Should().BeNull();
+        faltantes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Options_NomesAntigosERemetenteSandbox_DeveMontar()
+    {
+        // /etc/provavida/env da backup-original: Twilio__* e remetente
+        // sandbox internacional com prefixo whatsapp:.
+        var variaveis = new Dictionary<string, string?>
+        {
+            ["Twilio__AccountSid"] = "AC00000000000000000000000000000000",
+            ["Twilio__AuthToken"] = "auth-token",
+            ["Twilio__FromWhatsApp"] = "whatsapp:+14155238886"
+        };
+
+        var options = WhatsAppEmergenciaOptions.TryCreate(
+            nome => variaveis.GetValueOrDefault(nome), out var faltantes);
+
+        options.Should().NotBeNull();
+        options!.RemetenteE164.Should().Be("+14155238886");
+        faltantes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Acionamento_SemTemplate_DeveEnviarTextoLivreAprovado()
+    {
+        var transporte = new TransporteFake();
+        var semTemplate = Options with
+        {
+            TemplateAcionamentoContato = null,
+            TemplateAvisoUsuario = null,
+            TemplateRetornoContato = null
+        };
+        var servico = CriarServico(transporte, semTemplate);
+
+        var resultado = await servico.EnviarAcionamentoContatoAsync(
+            "(11) 98765-4321", "Maria", new DateOnly(2026, 12, 29));
+
+        resultado.Status.Should().Be(StatusEnvioWhatsApp.Enviado);
+        transporte.TemplateId.Should().BeNull();
+        transporte.Texto.Should().Be(
+            TemplatesWhatsAppEmergencia.TextoAcionamentoContato("Maria"));
+    }
+
+    [Fact]
+    public async Task Teste_SemTemplate_DeveEnviarTextoLivreDeTeste()
+    {
+        var transporte = new TransporteFake();
+        var servico = CriarServico(transporte, Options with
+        {
+            TemplateTeste = null
+        });
+
+        var resultado = await servico.EnviarTesteAsync("11987654321");
+
+        resultado.Status.Should().Be(StatusEnvioWhatsApp.Enviado);
+        transporte.Texto.Should().Be(TemplatesTesteEnvio.TextoWhatsApp);
     }
 
     [Fact]

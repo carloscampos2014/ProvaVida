@@ -111,8 +111,11 @@ public class BasicAuthMiddleware
 
     private static bool TryAuthenticate(HttpContext context)
     {
-        var adminUsuario = Environment.GetEnvironmentVariable("ADMIN_USUARIO");
-        var adminSenha = Environment.GetEnvironmentVariable("ADMIN_SENHA");
+        // Nomes antigos do /etc/provavida/env da backup-original também valem.
+        var adminUsuario = Environment.GetEnvironmentVariable("ADMIN_USUARIO")
+            ?? Environment.GetEnvironmentVariable("Admin__Usuario");
+        var adminSenha = Environment.GetEnvironmentVariable("ADMIN_SENHA")
+            ?? Environment.GetEnvironmentVariable("Admin__Senha");
 
         // Se as env vars não estiverem configuradas, bloqueia acesso
         if (string.IsNullOrWhiteSpace(adminUsuario) || string.IsNullOrWhiteSpace(adminSenha))

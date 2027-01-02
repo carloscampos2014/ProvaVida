@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using ProvaVida.Admin.Application.Dtos;
 using ProvaVida.Admin.Application.Queries;
@@ -9,8 +11,10 @@ namespace ProvaVida.Admin.Infrastructure.Queries;
 /// <summary>
 /// Configuração do cliente do endpoint interno de teste de envio (Fase 8,
 /// task 8.5), lida das variáveis de ambiente: <c>PROVAVIDA_API_URL</c>
-/// (endereço interno da API na VM) e <c>ADMIN_TESTE_ENVIO_SEGREDO</c> (o
-/// mesmo segredo configurado na API). Segredo nunca vive no repo nem em log.
+/// (endereço interno da API na VM) e o segredo compartilhado:
+/// <c>ADMIN_TESTE_ENVIO_SEGREDO</c> explícito ou, sem ele, derivado de
+/// <c>ADMIN_SENHA</c>/<c>Admin__Senha</c> com a mesma fórmula da API —
+/// nenhuma secret nova. Segredo nunca vive no repo nem em log.
 /// </summary>
 /// <param name="ApiUrl">Base da API; <c>null</c> = não configurada.</param>
 /// <param name="Segredo">Segredo compartilhado; <c>null</c> = não configurado.</param>
@@ -34,10 +38,35 @@ public sealed record AdminTesteEnvioOptions(string? ApiUrl, string? Segredo)
         }
     }
 
+    /// <summary>
+    /// Monta a partir de um leitor de variáveis: URL (padrão localhost da
+    /// VM quando ausente) e segredo explícito ou derivado da senha do Admin.
+    /// </summary>
+    public static AdminTesteEnvioOptions TryCreate(
+        Func<string, string?> lerVariavel)
+    {
+        var segredo = Normalizar(lerVariavel(VariavelSegredo));
+        if (segredo is null)
+        {
+            var senhaAdmin = Normalizar(lerVariavel("ADMIN_SENHA"))
+                             ?? Normalizar(lerVariavel("Admin__Senha"));
+            segredo = senhaAdmin is null ? null : Derivar(senhaAdmin);
+        }
+
+        return new AdminTesteEnvioOptions(
+            Normalizar(lerVariavel(VariavelApiUrl)) ?? "http://localhost:5001",
+            segredo);
+    }
+
     /// <summary>Lê as opções do ambiente do processo.</summary>
-    public static AdminTesteEnvioOptions FromEnvironment() => new(
-        Normalizar(Environment.GetEnvironmentVariable(VariavelApiUrl)),
-        Normalizar(Environment.GetEnvironmentVariable(VariavelSegredo)));
+    public static AdminTesteEnvioOptions FromEnvironment() =>
+        TryCreate(Environment.GetEnvironmentVariable);
+
+    /// <summary>Mesma derivação da API: SHA-256 de prefixo + senha.</summary>
+    public static string Derivar(string senhaAdmin) =>
+        Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(
+                "provavida-teste-envio:" + senhaAdmin))).ToLowerInvariant();
 
     internal static string? Normalizar(string? valor) =>
         string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
@@ -107,10 +136,12 @@ public sealed class AdminTesteEnvioClient : IAdminTesteEnvioClient
                 var motivo = (int)response.StatusCode switch
                 {
                     404 => "Endpoint de teste fechado na API: confira " +
-                           AdminTesteEnvioOptions.VariavelSegredo + " na API.",
-                    401 => "A API recusou o segredo: confira se " +
+                           "ADMIN_SENHA (ou " +
                            AdminTesteEnvioOptions.VariavelSegredo +
-                           " é o mesmo no Admin e na API.",
+                           ") na API.",
+                    401 => "A API recusou o segredo: confira se ADMIN_SENHA " +
+                           "(ou " + AdminTesteEnvioOptions.VariavelSegredo +
+                           ") é o mesmo no Admin e na API.",
                     400 => "A API recusou canal/destino inválido.",
                     var codigo => $"A API respondeu HTTP {codigo}.",
                 };

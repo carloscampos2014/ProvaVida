@@ -7,7 +7,8 @@ namespace ProvaVida.Api.Infrastructure.NotificacoesEmergencia;
 
 /// <summary>
 /// Transporte WhatsApp de produção: API HTTP do Twilio (Messages com
-/// ContentSid/ContentVariables, o caminho de template aprovado pela Meta)
+/// ContentSid/ContentVariables quando há template aprovado, ou Body em
+/// texto livre — o caminho da backup-original — quando não há)
 /// usando o <see cref="HttpClient"/> da BCL — sem o SDK do Twilio, que é
 /// dependência pesada para uma VM de 951 MB e para três chamadas REST.
 /// Autenticação Basic com Account SID + Auth Token; nenhum dos dois aparece
@@ -34,7 +35,7 @@ public sealed class TwilioTransporteWhatsApp : ITransporteWhatsApp
     }
 
     /// <inheritdoc />
-    public async Task<string> EnviarTemplateAsync(
+    public Task<string> EnviarTemplateAsync(
         string destinoE164,
         string templateId,
         IReadOnlyList<string> variaveis,
@@ -42,8 +43,6 @@ public sealed class TwilioTransporteWhatsApp : ITransporteWhatsApp
     {
         var campos = new Dictionary<string, string>
         {
-            ["From"] = "whatsapp:" + _options.RemetenteE164,
-            ["To"] = "whatsapp:" + destinoE164,
             ["ContentSid"] = templateId
         };
         if (variaveis.Count > 0)
@@ -53,6 +52,27 @@ public sealed class TwilioTransporteWhatsApp : ITransporteWhatsApp
                 posicionais[(i + 1).ToString(CultureInfo.InvariantCulture)] = variaveis[i];
             campos["ContentVariables"] = JsonSerializer.Serialize(posicionais);
         }
+
+        return EnviarAsync(destinoE164, campos, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<string> EnviarTextoAsync(
+        string destinoE164,
+        string texto,
+        CancellationToken cancellationToken) =>
+        EnviarAsync(
+            destinoE164,
+            new Dictionary<string, string> { ["Body"] = texto },
+            cancellationToken);
+
+    private async Task<string> EnviarAsync(
+        string destinoE164,
+        Dictionary<string, string> campos,
+        CancellationToken cancellationToken)
+    {
+        campos["From"] = "whatsapp:" + _options.RemetenteE164;
+        campos["To"] = "whatsapp:" + destinoE164;
 
         var url =
             $"https://api.twilio.com/2010-04-01/Accounts/{_options.AccountSid}/Messages.json";

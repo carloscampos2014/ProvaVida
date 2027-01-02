@@ -62,6 +62,41 @@ public static class TelefoneE164
         return true;
     }
 
+    /// <summary>
+    /// Normaliza o <b>remetente</b> Twilio (número comprado/sandbox), que não
+    /// é cadastro brasileiro: aceita o formato da backup-original
+    /// (<c>whatsapp:+14155238886</c>, <c>+1...</c>) além do brasileiro de
+    /// <see cref="TryNormalizar"/>. Destino continua só brasileiro.
+    /// </summary>
+    public static bool TryNormalizarRemetenteTwilio(
+        string? telefone, out string e164)
+    {
+        e164 = string.Empty;
+        if (string.IsNullOrWhiteSpace(telefone))
+            return false;
+
+        var texto = telefone.Trim();
+        if (texto.StartsWith("whatsapp:", StringComparison.OrdinalIgnoreCase))
+            texto = texto["whatsapp:".Length..].Trim();
+
+        if (TryNormalizar(texto, out e164))
+            return true;
+
+        var digitos = new string(texto.Where(char.IsAsciiDigit).ToArray());
+        if (texto.StartsWith("00", StringComparison.Ordinal))
+            digitos = digitos[2..];
+        else if (!texto.StartsWith('+'))
+            return false;
+
+        // E.164 internacional: código do país (1-3 dígitos, sem zero) +
+        // número, total de 8 a 15 dígitos.
+        if (digitos.Length is < 8 or > 15 || digitos[0] == '0')
+            return false;
+
+        e164 = "+" + digitos;
+        return true;
+    }
+
     private static bool NacionalValido(string nacional)
     {
         // DDD (2) + número: 8 dígitos (fixo) ou 9 começando com 9 (celular).

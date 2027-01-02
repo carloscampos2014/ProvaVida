@@ -101,4 +101,22 @@ public class AdminTestesEnvio85Tests
         resultado.MessageErro.Should().Contain(trecho);
         resultado.MessageErro.Should().NotContain("segredo-x");
     }
+
+    [Fact]
+    public void Options_SemSegredoExplicito_DerivaIgualAApi()
+    {
+        var variaveis = new Dictionary<string, string?>
+        {
+            ["ADMIN_SENHA"] = "senha-admin-teste"
+        };
+
+        var options = AdminTesteEnvioOptions.TryCreate(
+            nome => variaveis.GetValueOrDefault(nome));
+
+        // Mesmo derivado esperado no teste da API: os dois lados conferem
+        // sem secret nova e sem mandar a senha do Admin no header.
+        options.Segredo.Should().Be("46f051d75320af22d129d673d79c089fddadde8f7a780317542cbda5b1e93696");
+        options.ApiUrl.Should().Be("http://localhost:5001");
+        options.Faltantes.Should().BeEmpty();
+    }
 }

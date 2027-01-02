@@ -29,6 +29,8 @@ public class BasicAuthMiddleware87Tests : IDisposable
     {
         Environment.SetEnvironmentVariable("ADMIN_USUARIO", _usuarioAnterior);
         Environment.SetEnvironmentVariable("ADMIN_SENHA", _senhaAnterior);
+        Environment.SetEnvironmentVariable("Admin__Usuario", null);
+        Environment.SetEnvironmentVariable("Admin__Senha", null);
     }
 
     private static void Configurar(string? usuario, string? senha)
@@ -188,6 +190,22 @@ public class BasicAuthMiddleware87Tests : IDisposable
         status.Should().Be(StatusCodes.Status401Unauthorized);
         chamou.Should().BeFalse();
     }
+
+    [Fact]
+    public async Task Credencial_NomesAntigosDoEnv_Entram()
+    {
+        // /etc/provavida/env da backup-original: Admin__Usuario/Admin__Senha.
+        Configurar(null, null);
+        Environment.SetEnvironmentVariable("Admin__Usuario", Usuario);
+        Environment.SetEnvironmentVariable("Admin__Senha", Senha);
+
+        var (status, chamou, _, _) =
+            await ExecutarAsync("/usuarios", Basic(Usuario, Senha));
+
+        chamou.Should().BeTrue();
+        status.Should().NotBe(StatusCodes.Status401Unauthorized);
+    }
+
 }
 
 /// <summary>Coleção sem paralelismo: os testes mexem em variável de ambiente do processo.</summary>

@@ -33,7 +33,8 @@ builder.Services.AddScoped<IAdminNotificacoesQueryService, AdminNotificacoesQuer
 builder.Services.AddScoped<IAdminCheckinsQueryService, AdminCheckinsQueryService>();
 
 // Testes de envio (Fase 8, task 8.5): cliente do endpoint interno da API
-// (PROVAVIDA_API_URL + ADMIN_TESTE_ENVIO_SEGREDO) e leitura dos recentes.
+// (PROVAVIDA_API_URL + segredo explícito ou derivado de ADMIN_SENHA)
+// e leitura dos recentes.
 // Sem configuração, o cliente devolve desativado nomeando o que falta.
 var testeEnvioOptions = AdminTesteEnvioOptions.FromEnvironment();
 builder.Services.AddSingleton(testeEnvioOptions);

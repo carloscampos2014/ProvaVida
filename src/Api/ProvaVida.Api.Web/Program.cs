@@ -70,7 +70,8 @@ else
 }
 
 // Canal de WhatsApp de emergência (Fase 7, task 7.2): Twilio quando TWILIO_*
-// (credencial + templates aprovados) está configurado; sem isso, canal
+// está configurado (template aprovado é opcional: sem ele, texto livre
+// como na backup-original); sem credencial/remetente, canal
 // desativado sem derrubar a API (RF-708.2)
 var whatsAppOptions = WhatsAppEmergenciaOptions.FromEnvironment(out var whatsAppFaltantes);
 if (whatsAppOptions is not null)
@@ -160,7 +161,8 @@ builder.Services.AddSingleton<RetornoEmergenciaTrigger>();
 builder.Services.AddHostedService<NotificacaoMulticanalEmergenciaWorker>();
 
 // Teste de envio do Admin (Fase 8, task 8.5): endpoint interno protegido
-// por segredo compartilhado (ADMIN_TESTE_ENVIO_SEGREDO); sem segredo, a
+// por segredo compartilhado (ADMIN_TESTE_ENVIO_SEGREDO explícito ou
+// derivado de ADMIN_SENHA); sem nenhum dos dois, a
 // rota responde 404. Serviço singleton por causa da trava contra disparo
 // repetido em memória; repositório stateless também singleton.
 var testeEnvioOptions = TesteEnvioInternoOptions.FromEnvironment();
@@ -169,8 +171,8 @@ if (testeEnvioOptions.Segredo is null)
 {
     // Só o nome da variável, nunca valor
     Console.WriteLine(
-        "Endpoint interno de teste de envio fechado: falta " +
-        TesteEnvioInternoOptions.VariavelSegredo + ".");
+        "Endpoint interno de teste de envio fechado: faltam " +
+        TesteEnvioInternoOptions.VariavelSegredo + " e ADMIN_SENHA.");
 }
 builder.Services.AddSingleton<ITestesEnvioRepository, PostgresTestesEnvioRepository>();
 builder.Services.AddSingleton<ITesteEnvioService, TesteEnvioService>();

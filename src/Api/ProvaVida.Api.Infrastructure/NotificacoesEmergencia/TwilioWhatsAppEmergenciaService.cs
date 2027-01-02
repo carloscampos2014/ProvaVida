@@ -4,9 +4,10 @@ using ProvaVida.Api.Application.NotificacoesEmergencia;
 namespace ProvaVida.Api.Infrastructure.NotificacoesEmergencia;
 
 /// <summary>
-/// Implementação Twilio do canal de WhatsApp da Fase 7 (task 7.2). Escolhe o
-/// template aprovado de cada envio, mapeia as variáveis posicionais a partir
-/// dos textos aprovados (RF-706), normaliza o destino para E.164 antes de
+/// Implementação Twilio do canal de WhatsApp da Fase 7 (task 7.2). Com
+/// template aprovado configurado usa o template e as variáveis posicionais;
+/// sem template manda o texto aprovado literal em texto livre, como a
+/// backup-original fazia (RF-706). Normaliza o destino para E.164 antes de
 /// tocar a rede, aplica timeout próprio e traduz qualquer falha de provedor
 /// para <see cref="ResultadoEnvioWhatsApp"/> — sem lançar exceção e sem
 /// logar credencial nem corpo (destino sempre mascarado).
@@ -42,6 +43,7 @@ public sealed class TwilioWhatsAppEmergenciaService : IWhatsAppEmergenciaService
             destino,
             _options.TemplateAcionamentoContato,
             TemplatesWhatsAppEmergencia.VariaveisAcionamentoContato(nomeUsuario),
+            TemplatesWhatsAppEmergencia.TextoAcionamentoContato(nomeUsuario),
             "acionamento ao contato",
             cancellationToken);
 
@@ -54,6 +56,7 @@ public sealed class TwilioWhatsAppEmergenciaService : IWhatsAppEmergenciaService
             destino,
             _options.TemplateAvisoUsuario,
             TemplatesWhatsAppEmergencia.VariaveisAvisoUsuario(),
+            TemplatesWhatsAppEmergencia.TextoAvisoUsuario,
             "aviso ao usuário",
             cancellationToken);
 
@@ -67,37 +70,29 @@ public sealed class TwilioWhatsAppEmergenciaService : IWhatsAppEmergenciaService
             destino,
             _options.TemplateRetornoContato,
             TemplatesWhatsAppEmergencia.VariaveisRetornoContato(nomeUsuario, dataRetorno),
+            TemplatesWhatsAppEmergencia.TextoRetornoContato(nomeUsuario, dataRetorno),
             "aviso de retorno",
             cancellationToken);
 
     /// <inheritdoc />
     public Task<ResultadoEnvioWhatsApp> EnviarTesteAsync(
         string destino,
-        CancellationToken cancellationToken = default)
-    {
-        // Template de teste é opcional e separado: sem ele, só o teste
-        // fica desativado (nomeando a variável, RF-805.3); emergência segue.
-        if (string.IsNullOrWhiteSpace(_options.TemplateTeste))
-        {
-            _logger.LogWarning(
-                "Teste de WhatsApp do Admin não enviado: template de " +
-                "teste não configurado.");
-            return Task.FromResult(ResultadoEnvioWhatsApp.Desativado(
-                ["TWILIO_WHATSAPP_TEMPLATE_TESTE"]));
-        }
-
-        return EnviarAsync(
+        CancellationToken cancellationToken = default) =>
+        // Sem template de teste, texto livre de teste — como a
+        // backup-original; template continua aceito se configurado.
+        EnviarAsync(
             destino,
             _options.TemplateTeste,
             [],
+            TemplatesTesteEnvio.TextoWhatsApp,
             "teste do Admin",
             cancellationToken);
-    }
 
     private async Task<ResultadoEnvioWhatsApp> EnviarAsync(
         string destino,
-        string templateId,
+        string? templateId,
         IReadOnlyList<string> variaveis,
+        string textoLivre,
         string tipo,
         CancellationToken cancellationToken)
     {
@@ -116,8 +111,11 @@ public sealed class TwilioWhatsAppEmergenciaService : IWhatsAppEmergenciaService
 
         try
         {
-            var provedorId = await _transporte.EnviarTemplateAsync(
-                destinoE164, templateId, variaveis, vinculado.Token);
+            var provedorId = string.IsNullOrWhiteSpace(templateId)
+                ? await _transporte.EnviarTextoAsync(
+                    destinoE164, textoLivre, vinculado.Token)
+                : await _transporte.EnviarTemplateAsync(
+                    destinoE164, templateId, variaveis, vinculado.Token);
             _logger.LogInformation(
                 "WhatsApp de emergência ({Tipo}) enviado para {Destino}.",
                 tipo, MascararDestino(destinoE164));

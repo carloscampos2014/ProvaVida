@@ -48,12 +48,22 @@ public sealed record SmsEmergenciaOptions(
         foreach (var nome in VariaveisObrigatorias)
         {
             var valor = lerVariavel(nome);
+            // Nome antigo do /etc/provavida/env da backup-original.
+            if (string.IsNullOrWhiteSpace(valor))
+            {
+                valor = nome switch
+                {
+                    "TWILIO_ACCOUNT_SID" => lerVariavel("Twilio__AccountSid"),
+                    "TWILIO_AUTH_TOKEN" => lerVariavel("Twilio__AuthToken"),
+                    _ => lerVariavel("Twilio__FromSms")
+                };
+            }
             valores[nome] = valor;
             if (string.IsNullOrWhiteSpace(valor))
                 faltando.Add(nome);
         }
 
-        var remetenteValido = TelefoneE164.TryNormalizar(
+        var remetenteValido = TelefoneE164.TryNormalizarRemetenteTwilio(
             valores["TWILIO_SMS_FROM"], out var remetenteE164);
         if (!remetenteValido && !faltando.Contains("TWILIO_SMS_FROM"))
             faltando.Add("TWILIO_SMS_FROM (valor inválido)");

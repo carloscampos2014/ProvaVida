@@ -203,8 +203,42 @@ public class EmailEmergenciaServiceTests
         var options = EmailEmergenciaOptions.TryCreate(_ => null, out var faltantes);
 
         options.Should().BeNull();
-        faltantes.Should().BeEquivalentTo(
-            ["EMAIL_HOST", "EMAIL_PORT", "EMAIL_USUARIO", "EMAIL_SENHA"]);
+        // Host/porta têm padrão Gmail; só usuário e senha são exigidos.
+        faltantes.Should().BeEquivalentTo(["EMAIL_USUARIO", "EMAIL_SENHA"]);
+    }
+
+    [Fact]
+    public void Options_SoUsuarioESenha_DeveUsarPadraoGmail()
+    {
+        var variaveis = new Dictionary<string, string?>
+        {
+            ["EMAIL_USUARIO"] = "provavida@example.com",
+            ["EMAIL_SENHA"] = "app-password"
+        };
+
+        var options = EmailEmergenciaOptions.TryCreate(
+            nome => variaveis.GetValueOrDefault(nome), out var faltantes);
+
+        options.Should().NotBeNull();
+        options!.Host.Should().Be("smtp.gmail.com");
+        options.Porta.Should().Be(587);
+        faltantes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Options_NomesAntigos_DeveMontar()
+    {
+        var variaveis = new Dictionary<string, string?>
+        {
+            ["Email__Usuario"] = "provavida@example.com",
+            ["Email__Senha"] = "app-password"
+        };
+
+        var options = EmailEmergenciaOptions.TryCreate(
+            nome => variaveis.GetValueOrDefault(nome), out _);
+
+        options.Should().NotBeNull();
+        options!.Usuario.Should().Be("provavida@example.com");
     }
 
     [Fact]

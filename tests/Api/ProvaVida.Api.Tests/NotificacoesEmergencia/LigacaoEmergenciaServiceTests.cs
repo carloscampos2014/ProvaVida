@@ -304,6 +304,24 @@ public class LigacaoEmergenciaServiceTests
     }
 
     [Fact]
+    public void Options_NomesAntigosERemetenteInternacional_DeveMontar()
+    {
+        var variaveis = new Dictionary<string, string?>
+        {
+            ["Twilio__AccountSid"] = "AC00000000000000000000000000000000",
+            ["Twilio__AuthToken"] = "auth-token",
+            ["Twilio__FromVoice"] = "+14155238886"
+        };
+
+        var options = LigacaoEmergenciaOptions.TryCreate(
+            nome => variaveis.GetValueOrDefault(nome), out var faltantes);
+
+        options.Should().NotBeNull();
+        options!.RemetenteE164.Should().Be("+14155238886");
+        faltantes.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Options_SemRemetente_DeveDevolverNull()
     {
         var variaveis = VariaveisCompletas();

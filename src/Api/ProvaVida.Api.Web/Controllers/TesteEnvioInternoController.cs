@@ -7,9 +7,12 @@ namespace ProvaVida.Api.Web.Controllers;
 
 /// <summary>
 /// Configuração do endpoint interno de teste de envio (Fase 8, task 8.5):
-/// segredo compartilhado entre Admin e API, lido da variável de ambiente
-/// <c>ADMIN_TESTE_ENVIO_SEGREDO</c> no Program.cs. Sem segredo configurado,
-/// o endpoint fica fechado (404) — nunca aberto por padrão.
+/// segredo compartilhado entre Admin e API. <c>ADMIN_TESTE_ENVIO_SEGREDO</c>
+/// explícito tem precedência; sem ele, deriva de <c>ADMIN_SENHA</c> (ou do
+/// nome antigo <c>Admin__Senha</c>) — credencial que o Carlos já tem nas
+/// secrets, sem cadastrar secret nova. A derivação é SHA-256 com prefixo
+/// próprio: o header carrega o derivado, nunca a senha do Admin. Sem
+/// nenhuma das duas, o endpoint fica fechado (404) — nunca aberto.
 /// </summary>
 /// <param name="Segredo">Segredo compartilhado; <c>null</c> = fechado.</param>
 public sealed record TesteEnvioInternoOptions(string? Segredo)
@@ -20,9 +23,35 @@ public sealed record TesteEnvioInternoOptions(string? Segredo)
     /// <summary>Header que carrega o segredo na chamada do Admin.</summary>
     public const string HeaderSegredo = "X-ProvaVida-Admin-Segredo";
 
-    /// <summary>Lê o segredo do ambiente; vazio/ausente = endpoint fechado.</summary>
+    /// <summary>
+    /// Monta a partir de um leitor de variáveis: segredo explícito, senão
+    /// derivado da senha do Admin, senão <c>null</c> (fechado).
+    /// </summary>
+    public static TesteEnvioInternoOptions TryCreate(
+        Func<string, string?> lerVariavel)
+    {
+        var explicito = Normalizar(lerVariavel(VariavelSegredo));
+        if (explicito is not null)
+            return new TesteEnvioInternoOptions(explicito);
+
+        var senhaAdmin = Normalizar(lerVariavel("ADMIN_SENHA"))
+                         ?? Normalizar(lerVariavel("Admin__Senha"));
+        return new TesteEnvioInternoOptions(
+            senhaAdmin is null ? null : Derivar(senhaAdmin));
+    }
+
+    /// <summary>Lê do ambiente do processo; sem base = endpoint fechado.</summary>
     public static TesteEnvioInternoOptions FromEnvironment() =>
-        new(Normalizar(Environment.GetEnvironmentVariable(VariavelSegredo)));
+        TryCreate(Environment.GetEnvironmentVariable);
+
+    /// <summary>
+    /// Derivação compartilhada com o Admin (mesma fórmula dos dois lados):
+    /// SHA-256 hexadecimal de prefixo próprio + senha do Admin.
+    /// </summary>
+    public static string Derivar(string senhaAdmin) =>
+        Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(
+                "provavida-teste-envio:" + senhaAdmin))).ToLowerInvariant();
 
     internal static string? Normalizar(string? segredo) =>
         string.IsNullOrWhiteSpace(segredo) ? null : segredo.Trim();
@@ -37,7 +66,7 @@ public sealed record TesteEnvioRequest(string? Canal, string? Destino);
 /// texto de teste fixo e devolve o resultado tipado. É a única mudança na
 /// API nesta fase.
 ///
-/// Segurança: sem <c>ADMIN_TESTE_ENVIO_SEGREDO</c> configurado responde 404
+/// Segurança: sem segredo explícito nem senha do Admin responde 404
 /// (fechado, sem anunciar a rota); segredo errado responde 401 com
 /// comparação em tempo constante sobre os hashes; o segredo nunca vai para
 /// log nem resposta. Não usa JWT de usuário — não é rota do app.
